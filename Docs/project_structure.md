@@ -6,6 +6,7 @@ Hypertropher is a Next.js 14 application built with the App Router, using Supaba
 ## Root Directory Structure
 ```
 hypertropher-app/
+├── AGENTS.md                     # Short Codex entry point linking to the existing development workflow
 ├── app/                          # Next.js App Router pages and API routes
 │   ├── account/                  # User account management
 │   ├── add-dish/                 # Dish contribution form
@@ -268,6 +269,7 @@ Project documentation and specifications:
 - **Package Management**: `package.json`, `package-lock.json`
 - **Build Configuration**: `next.config.mjs`, `tailwind.config.ts`, `postcss.config.mjs`
 - **TypeScript**: `tsconfig.json`, `next-env.d.ts`, `tsconfig.tsbuildinfo`
+- **Lint**: `.eslintrc.json` extends `next/core-web-vitals`; pinned ESLint 8.57.1 and `eslint-config-next` 14.2.25 are development dependencies compatible with the existing Next 14 runner. See BUG-049 for remaining warnings and upgrade limitations.
 - **UI Components**: `components.json` (Shadcn UI configuration)
 - **Documentation**: `README.md`, `PRD.md`, `DATABASE_SCHEMA.md`
 

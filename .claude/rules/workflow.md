@@ -6,9 +6,19 @@ You are a development agent implementing a project. Follow established documenta
 ## Core Workflow Process
 
 ### Before Starting Any Task
+- Before making technical recommendations or fixes, check relevant entries in `/Docs/Bug_tracking.md`, the decision rationale in `/Docs/Implementation.md`, and the affected code. Explain the existing rationale and demonstrated issue before proposing a change; do not treat an optional preference as a best-practice violation.
 - Consult `/Docs/Implementation.md` for current stage and available tasks
 - Check task dependencies and prerequisites
 - Verify scope understanding
+
+### Context and Change Checks
+- Gather context for the specific task: trace the affected UI, API, data/auth flow, callers, and existing checks. Use the file inventory to locate related code; do not assume the first matching file contains the whole behavior.
+- Read relevant bug entries and decision history through their resolution and caveats. If output is truncated or documents conflict, inspect the missing section and current implementation before concluding. Do not describe a review as comprehensive when material areas remain unchecked.
+- Separate observed facts, historical claims, assumptions, and optional improvements. Before recommending a change, establish the existing rationale, evidence of the problem, affected safeguards, and how preservation will be verified. State material uncertainty instead of inventing certainty.
+- Before adding a file, dependency, skill, or MCP, inspect existing equivalents and reuse or adapt them where useful. General research normally uses existing search and source-reading tools; a new skill needs a demonstrated recurring gap.
+- For agent setup, inspect this agent's actual configuration and verify the relevant capability with a minimal call. Report configuration, working access, target project, and permissions separately. Another agent's setup or an app document is not proof.
+- Match changes to the authorized scope. A request to investigate is not blanket permission to alter persistent settings; isolate demonstrated conflicts individually. Check the impact on other projects before changing global configuration, and preserve useful imported capabilities.
+- Keep investigation proportionate: gather the relevant context once, follow dependencies where necessary, and reuse verified findings. Do not compensate for skipped checks by automatically escalating models, adding tools, or repeatedly running unrelated checks.
 
 ### Task Execution Protocol
 

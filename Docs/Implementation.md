@@ -958,12 +958,69 @@ Add a fourth solution column as the direct counterpart to "Leaving gains on the 
 
 ---
 
+### Agreed work before Stage 16 (2026-10-22)
+
+**Status: Homepage hero improvement implemented, pending user verification. City and spelling items remain plans; no database changes executed.**
+Order: homepage Browse improvement → BUG-050 restaurant city → FEATURE-028 spelling assistance → Stage 16. Test each change as it ships; broad regression coverage protects the later shared-code work.
+
+#### 1. Homepage Browse improvement
+- **Implemented 2026-10-22; pending user verification:** focused hero copy and
+  paired actions, mobile spacing, sticky-link focus/touch handling. Hero copy
+  restored per correction below; metadata and routes retained.
+- **User correction:** restored original copy, removed header Browse, and made
+  hero Browse a solid white button with dark text. Prior copy proposals superseded.
+- **Final review:** both signup links clarified and brightened. Local mobile/
+  desktop, signup/Browse navigation, lint, TypeScript and production build checked.
+  User authorized push; production deployment and city/spelling work are separate.
+- **Detailed goal, proposed copy, layout, research and acceptance plan:** see
+  `Docs/landing-page.md` → “Homepage improvement plan — 2026-10-22”. Plan only;
+  contributor recruitment remains primary, with public Browse made explicit.
+- [ ] Keep the landing at `/` and feed at `/app`; preserve the approved dark visual direction, invite process, and redirects.
+- [ ] Make “Browse dishes” clearly visible as a secondary button beside/below the hero invite CTA, with “No invite needed to browse” helper copy. Keep Request an Invite primary, consistent with Stage 12's locked decision. Reuse existing Button and Link components; no new package.
+- [ ] Check narrow mobile layouts, keyboard focus, logged-out browsing, and logged-in redirects locally. Update existing landing documentation after implementation.
+
+#### 2. BUG-050 — Use the restaurant's city when adding or editing dishes
+
+**Observed evidence:** Read-only live query on 2026-10-22 found `Double Chicken Omlett` at `KHANDOLI SATARA`: restaurant address is `Radhika Nagar, Godoli, Satara, Maharashtra 415001, India`, but restaurant city is `Pune, India`. Restaurant ID `8b4979a6-0933-42de-a3e5-f5a0f7e4e2fb`; dish ID `02409ea7-bbb8-4be1-a94e-1187ec46ff50`.
+
+**Existing rationale and cause:** Stage 9 centralizes location in restaurants, with dishes referencing `restaurant_id`; live constraints confirm that FK and unique restaurant `place_id`. Keep this architecture. Global profile city intentionally controls browsing (BUG-001). Add Dish incorrectly also passes profile city to `/api/restaurants`; the API writes that city without resolving location. Edit passes the previous dish city, so changing restaurants can repeat the error. Existing-place reuse returns the saved city unchanged. The search selection handler re-searches by name and can select a different result or manufacture zero coordinates. Previous restaurant editing bugs require preserving typing, clearing stale selections, and fixing both forms together.
+
+Implementation steps:
+1. [ ] Verify Google Cloud API availability, billing, field costs, and server credential restrictions before implementation. Existing Maps JavaScript Places usage is legacy; do not turn this bug fix into a broad API migration. A browser-restricted key must not simply be reused for server requests. Server access is an implementation prerequisite, not currently verified.
+2. [ ] Resolve the exact selected prediction `place_id`, not a new name search. Request only needed identity/address/location fields. Remove first-result and dummy-coordinate success fallbacks; retain typed input and allow retry on failure. Handle stale asynchronous responses when users change selections.
+3. [ ] Derive restaurant city from structured address components, using a shared normalization rule compatible with the existing `City, Country` selector and delivery-country aliases (BUG-020/021). Prefer locality; explicitly handle supported country variations such as postal town. Do not treat district/state or comma position as a universal city rule. For missing/ambiguous city data, require explicit restaurant-city selection and confirmation; never silently use profile city. Verify Pune, Satara, UAE and Saudi examples. Avoid changing existing profile city labels globally in this fix.
+4. [ ] Make `/api/restaurants` verify Google place identity/location server-side and derive stored city, ignoring profile-city input for Google restaurants. Validate request shape and preserve authentication/RLS. Reuse the unique place ID safely under concurrent requests. Do not let a caller silently overwrite shared restaurant location; confirmed old errors go through the reviewed repair below. Reject/retry unresolved Google details instead of falling back to profile city. Manual/cloud-kitchen entries need an explicit restaurant city and confirmation; their location cannot be automatically inferred from a name alone. Replace substring-first manual reuse with exact normalized name + city matching, offering an explicit choice when ambiguous.
+5. [ ] Carry resolved restaurant city through `RestaurantInput`, Add and Edit. Show “Restaurant: Satara, India; browsing: Pune, India” when different. Derive regional delivery-app options from restaurant city, including when editing across countries, and await resolution before submitting. Keep the user's browse preference unchanged; explain that the new dish is viewable in Satara and offer a link/action to view it there.
+6. [ ] Prepare a separate reviewed data correction for KHANDOLI SATARA after verifying its exact Google place. Snapshot old values, count all linked dishes, and guard the update by restaurant ID, expected place ID and old city; provide rollback. Audit other candidates without guessing cities from free-text addresses or mass-updating them. Existing read-only MCP cannot perform this repair. Use local/staging first and a controlled authorized production write path later.
+7. [ ] Verify cache invalidation and city filtering across public feed, signed-in feed, My Dishes and Wishlist. Test Pune profile + Satara restaurant, same-city entry, Edit to another city, reused restaurants, manual entries, lookup failure, duplicate restaurant names, stale requests, and tampered city input. Assert the dish appears in Satara and is absent in Pune, with profile city unchanged. Run lint, TypeScript and build.
+
+**Affected existing code:** `lib/hooks/use-google-places.ts`, `components/ui/restaurant-search-input.tsx`, `components/ui/restaurant-input.tsx`, `types/restaurant.ts`, `app/api/restaurants/route.ts`, Add/Edit pages and delivery-app integration. Inspect feed/wishlist query results and caches before choosing any changes there. No new city table or dish-level city column is required by the demonstrated bug. Any necessary schema/policy changes need separate reproducible migrations and schema documentation.
+
+Research supporting this approach:
+- [Google Place Details](https://developers.google.com/maps/documentation/javascript/legacy/places#place_details): resolve a specific place ID and request structured address components.
+- [Google address component types](https://developers.google.com/maps/documentation/geocoding/guides-v3/requests-geocoding#Results): locality/address structure varies by location; no universal comma-based parser.
+- [Google API security guidance](https://developers.google.com/maps/api-security-best-practices): verify application/API restrictions and separate browser/server usage appropriately.
+
+#### 3. FEATURE-028 — Spelling assistance now; autocomplete later
+
+See the updated FEATURE-028 plan below. Actual typo confirmed: `Omlett`. Title casing is already implemented and does not correct spelling. Implement advisory suggestions in both forms, with a curated food vocabulary and explicit “Keep my spelling”; do not silently rename menu items or block regional food names.
+
+#### Verification scope
+
+Regression means checking existing journeys still work after shared-code changes. Run against localhost and a verified isolated local/staging database with test users/data, not production write tests. First cover changed flows; before Stage 16, establish repeatable coverage for public browsing/city selection, OTP signup/login, dish add/edit/delete, and wishlist. OTP delivery needs a local/test mail setup or controlled test mechanism; do not assume production email or weaken auth. Vercel team permission currently blocks deployment management, not local tests; preview checks follow once access works. These broader journeys have not been executed during this investigation.
+
 ### Stage 16: Code Quality, Performance & Security Hardening
 **Status:** 📋 **PLANNED — begin after Stage 13 (dark theme) is complete**
 **Duration:** 3–5 days
 **Dependencies:** Stage 13 complete
 
 > This stage addresses findings from the June 2026 static analysis audit. All items are actionable with no product-visible behaviour changes except the image optimisation (visible quality/speed improvement).
+
+**Verification prerequisite (2026-10-22):** Lint tooling restored with ESLint
+8.57.1 / `eslint-config-next` 14.2.25; lint, TypeScript, and production build pass
+with 11 lint warnings still visible. Pending user verification under BUG-049 in
+`Docs/Bug_tracking.md`. This preparation does not complete any Stage 16 subtask
+or alter the documented Next/React compatibility exception.
 
 #### Priority 1 — Critical performance (do first)
 
@@ -1129,10 +1186,10 @@ Add a fourth solution column as the direct counterpart to "Leaving gains on the 
 - Upload retry, real upload progress, CDN/PWA (see Future Performance section — compression already shipped)
 
 ### 📋 Next Steps
-1. **Stage 16** — Code quality, performance & security hardening (next)
-2. Optional V2: server-side sort/filter, recommendation system
-2. Optional V2: server-side sort/filter, recommendation system (`FEATURE-Recommendation-System.md`)
-3. Pre-launch: remaining items in `Docs/PRE_LAUNCH_CHECKLIST.md`
+1. **Before Stage 16** — agreed homepage Browse improvement, BUG-050 restaurant-city correctness, FEATURE-028 spelling assistance (see plan above)
+2. **Stage 16** — Code quality, performance & security hardening
+3. Optional V2: server-side sort/filter, recommendation system (`FEATURE-Recommendation-System.md`)
+4. Pre-launch: remaining items in `Docs/PRE_LAUNCH_CHECKLIST.md`
 
 ### 🚧 Critical Bug Fixed (January 30, 2025 - Morning)
 **What We Actually Fixed Today (Morning):**
@@ -1369,7 +1426,7 @@ The core app is working in production: restaurant-centric schema, email OTP + in
 ## Future Feature Enhancements
 
 ### FEATURE-028: Dish Name Quality Enforcement (Medium Priority)
-**Status:** Planned. Research complete. Ready to implement.
+**Status:** Title casing implemented in Stage 17. Spelling assistance planned before Stage 16; database autocomplete remains deferred. Updated after code and live-data review, 2026-10-22.
 
 #### Background
 Users adding dishes with inconsistent casing ("grilled chicken" vs "Grilled Chicken") or spelling mistakes creates a poor browsing experience and makes the database harder to search. Two problems to solve:
@@ -1380,6 +1437,7 @@ Users adding dishes with inconsistent casing ("grilled chicken" vs "Grilled Chic
 Adding dishes without a photo is already fully implemented (Stage 12 Part E). The add-dish form marks photo as optional, the API accepts `image_url: null`, and `DishCard` has a neutral no-photo placeholder layout (UtensilsCrossed icon + dish name + protein source). No further work needed here.
 
 #### Sub-feature A: Auto title-case formatting
+**Implemented:** `toTitleCase()` already exists and is used in both forms. The description below records the existing approach; do not add it again.
 **Approach:** Client-side only. Apply a `toTitleCase()` utility to `dishName` on every `onChange` event in `app/add-dish/page.tsx` and `app/edit-dish/[id]/page.tsx`.
 
 **Implementation:**
@@ -1388,7 +1446,23 @@ Adding dishes without a photo is already fully implemented (Stage 12 Part E). Th
 - Apply on `setDishName(toTitleCase(e.target.value))` in both forms
 - No external dependency, instant feedback
 
-#### Sub-feature B: Dish name suggestions from own database
+#### Sub-feature B: Spelling assistance — near-term implementation plan
+
+**Recommendation:** Advisory English spelling checks with an explicit food vocabulary, rather than a grammar service or a full dish-name database. Names are fragments and often include regional/transliterated terms; forced grammar correction would damage valid names. The live example is `Double Chicken Omlett`; offer `Omelette`, while also accepting the valid spelling `Omelet`.
+
+1. [ ] Add native `spellCheck`/appropriate language as a supplementary hint. It is browser-dependent, so it cannot alone guarantee consistent in-app suggestions.
+2. [ ] Prototype `nspell` plus a compatible English Hunspell dictionary in an isolated test before adding dependencies. Confirm actual suggestions for Omlett/Omlette, Griled and Chiken; accept omelette/omelet, paneer, tikka, biryani and brand/menu terms. Review exact package versions, license, Node/module compatibility, lockfile impact, memory, latency and cold-start size; pin only the packages that pass. No upgrades to the app framework.
+3. [ ] Prefer loading the dictionary on the server on demand, reusing its instance per process, to avoid shipping a full dictionary to every browsing client. Add one small authenticated spelling-check endpoint only if the prototype meets latency/deployment packaging checks. Bound input length, token count, suggestion count and request rate; avoid third-party text transmission. Reuse one checker between Add and Edit. Do not import a Node filesystem-based dictionary loader into the browser bundle.
+4. [ ] Maintain a small reviewed food-word allowlist in the repository, initially using known menu terms. Do not automatically treat every existing database spelling as correct: the DB already contains typos. Preserve punctuation, numbers and non-English scripts; flag only supported tokens with useful suggestions. Unknown regional names must remain saveable. Include both British/American variants where appropriate.
+5. [ ] Check on blur or after a short pause, not on each keystroke; cancel/ignore stale responses. Show “Did you mean Omelette?” with accessible correction controls and “Keep my spelling.” Require an explicit click to replace text and preserve the existing title-case behavior. If the checker fails, saving must still work; this is assistance, not an API spelling constraint.
+6. [ ] Test the reported typo, accepted food terms, multiple typos, keep-original behavior, keyboard/mobile use, paste, stale results and service failure in both forms. Confirm only the selected word changes. Any correction of the existing live dish name is a separate owner/admin edit, not an automatic database rewrite.
+
+**Research:** [nspell](https://github.com/wooorm/nspell) provides spelling validation, suggestions and custom/personal dictionaries; [dictionary-en](https://github.com/wooorm/dictionaries/tree/main/dictionaries/en) supplies Hunspell data and has module/runtime requirements to verify. [MDN spellcheck](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Global_attributes/spellcheck) describes native checking as a browser hint. These capabilities support the proposed approach; compatibility, performance and the exact typo suggestions have not yet been tested in this app.
+
+**Likely changes:** both existing dish forms; one shared server checker and one small endpoint if the prototype succeeds, plus a food vocabulary. Consult the inventory and reuse existing utilities before choosing new paths; update the inventory when files actually exist. No spelling table or paid service is required by this proposal.
+
+#### Sub-feature C: Dish name autocomplete from own database — deferred
+The earlier proposal below is retained for future autocomplete; it is not the near-term spelling implementation. Prefix matching alone does not reliably catch misspellings, and a small/uncurated database can repeat them.
 **Approach:** When a user types in the dish name field, show suggestions from dishes already in the database. Prevents near-duplicates and spelling variants ("Griled Chicken" / "Grilled Chiken").
 
 **Recommended implementation:**
@@ -1403,7 +1477,7 @@ Adding dishes without a photo is already fully implemented (Stage 12 Part E). Th
 
 **Considered and rejected:** Fuse.js for client-side fuzzy search — the full dish name list would need to be pre-fetched, which is expensive. Server-side ILIKE is cheaper and more accurate for this use case.
 
-#### Files to change
+#### Historical autocomplete/casing file proposal (not the spelling implementation)
 | File | Change |
 |------|--------|
 | `lib/utils.ts` | Add `toTitleCase()` |

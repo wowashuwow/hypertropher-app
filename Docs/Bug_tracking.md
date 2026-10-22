@@ -3,6 +3,96 @@
 ## Overview
 This document tracks all bugs, errors, and issues encountered during the development of Hypertropher. It serves as a knowledge base for resolving similar issues and maintaining code quality.
 
+### [BUG-051] - Hidden Landing Sticky Links Remain Focusable
+**Date:** 2026-10-22
+**Status:** Pending User Verification
+
+The mobile sticky bar used opacity, pointer-events and aria-hidden to hide itself,
+but its links remained in the tab order. Both links now have tabIndex -1 while
+hidden, restoring default focusability when shown. Agent browser checks confirmed
+-1 at page top and 0 after scrolling. Browse's touch target is now 44px high.
+This accompanies the focused homepage improvement documented in `Docs/landing-page.md`.
+
+---
+
+### [BUG-050] - Restaurant Assigned to Contributor's Browse City
+**Date:** 2026-10-22
+**Severity:** High — location/data correctness
+**Status:** Investigated; implementation planned, not fixed
+
+**User report and observed data:** A contributor browsing Pune added a Satara
+dish. Read-only live SQL confirmed `Double Chicken Omlett` at `KHANDOLI SATARA`
+has a Satara Google address but restaurant city `Pune, India`. Restaurant ID:
+`8b4979a6-0933-42de-a3e5-f5a0f7e4e2fb`; dish ID:
+`02409ea7-bbb8-4be1-a94e-1187ec46ff50`.
+
+**Cause:** Add Dish sends profile city to `/api/restaurants`, which stores it
+without resolving the restaurant's actual city. Edit sends the old dish city.
+Existing Google place reuse returns the stored location unchanged. Selection can
+also substitute a name-search result or use zero coordinates when details fail.
+Dishes reference restaurants; city belongs to the restaurant, not the dish or
+the contributor's browsing preference. Live FK and unique place-ID constraints
+confirm the existing schema supports this separation.
+
+**Plan:** See “Agreed work before Stage 16” in `Docs/Implementation.md`:
+exact-place resolution, structured restaurant-city validation on the server,
+explicit manual-entry city, consistent Add/Edit and regional delivery apps,
+reviewed repair of the existing record, and city/cache regression checks.
+Preserve BUG-001 global browsing behavior and BUG-020/021 country-format fixes.
+The accompanying spelling issue is tracked under FEATURE-028.
+
+**Checks performed:** Read affected Add/Edit, restaurant selection/API, city
+selection, feed/wishlist city filtering, relevant history, and live restaurant/
+dish metadata and targeted records. No write, reproduction by submitting a dish,
+Google place verification request, automated regression test, or fix was executed.
+The live record remains unchanged; local/staging and server Google credentials
+still need verification before implementation.
+
+---
+
+### [BUG-049] - Next 14 Lint Toolchain Cannot Run
+**Date:** 2026-10-22
+**Severity:** Development tooling / verification
+**Status:** Pending User Verification
+
+**Observed behavior:** `npm run lint` exits before checking source files because
+Next 14 passes options removed by ESLint 9. Production builds can report the
+same lint failure while still returning a successful build exit code.
+
+**Root cause:** ESLint 9.39.1 is incompatible with Next 14.2.25's lint runner;
+`eslint-config-next` is absent; `.eslintrc.json` also extends `next/typescript`,
+which is not supplied by the matching Next 14 configuration package.
+
+**Approach:** Pin ESLint 8.57.1 and `eslint-config-next` 14.2.25 as development
+dependencies, and retain the supported `next/core-web-vitals` configuration.
+Keep TypeScript's strict compiler checks. Preserve the intentional Next/React
+versions and `legacy-peer-deps` exception documented in SECURITY-001. ESLint 8
+is a compatibility bridge for this existing stack, not a long-term tooling upgrade.
+
+**Implemented:** Installed the pinned lint development dependencies and matching
+configuration. Encoded 16 JSX apostrophes across 10 TSX files without changing
+their displayed text. No rules were disabled. Runtime logic and styling were not
+changed.
+
+**Agent verification (2026-10-22):**
+- `npm run lint`: exit 0, no errors; 11 warnings remain (5 hook dependencies,
+  6 unoptimized images). These require separate behavior/performance work.
+- `tsc --noEmit --incremental false`: exit 0.
+- `npm run build`: exit 0, including source lint and TypeScript checks.
+- Compared 187 package paths reachable from application runtime dependencies:
+  no version changes. Next 14.2.25 and React/React DOM 19.2.1 remain unchanged.
+- Checked all TSX diffs: only apostrophe encoding and a final newline changed.
+- Browser smoke check: landing page, signup-to-login toggle, and 404 page render
+  the expected text, including the encoded apostrophes. No forms were submitted.
+
+**Limitations:** ESLint 8 and several transitive lint dependencies are deprecated;
+this restores the existing Next 14 workflow rather than modernizing the stack.
+User verification is still pending; nothing has been committed. Earlier entries
+claiming "no lint errors" describe historical checks, not the broken toolchain
+identified here.
+
+---
+
 ### [BUG-028] - Onboarding Tour Rendered Below Feed Content on Mobile
 **Date:** June 2026
 **Severity:** High (feature broken on mobile)
