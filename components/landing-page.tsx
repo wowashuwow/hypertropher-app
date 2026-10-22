@@ -37,17 +37,11 @@ export function LandingPage() {
           >
             HYPERTROPHER
           </Link>
-          <Link
-            href={ROUTES.app}
-            className="text-base text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Browse dishes
-          </Link>
         </div>
       </header>
 
       <main className="pb-24 md:pb-0">
-        <section className="relative flex flex-col items-center justify-center px-6 py-24 text-center min-h-[85vh] bg-[radial-gradient(ellipse_80%_50%_at_50%_40%,rgba(255,51,51,0.12),transparent)]">
+        <section className="relative flex flex-col items-center justify-center px-6 py-16 sm:py-24 text-center min-h-[85vh] bg-[radial-gradient(ellipse_80%_50%_at_50%_40%,rgba(255,51,51,0.12),transparent)]">
           <div className="animate-in fade-in duration-500 motion-reduce:animate-none flex flex-col items-center">
             <span className="inline-block text-sm font-semibold uppercase tracking-widest text-primary mb-6">
               INVITE ONLY
@@ -60,33 +54,45 @@ export function LandingPage() {
             <p className="text-lg sm:text-xl text-foreground/75 max-w-xl mx-auto mb-10 leading-relaxed">
               Hypertropher is a community-built database of the best high protein meals available in your city - in restaurants and on food delivery apps.
             </p>
-            <Button
-              asChild
-              className="bg-primary text-white font-semibold px-8 py-3 rounded-md text-base hover:bg-primary/90 transition-colors"
-            >
-              <a
-                href={INVITE_LINKEDIN_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Request an Invite
-              </a>
-            </Button>
-            <p className="mt-3 text-sm text-muted-foreground">
-              Opens LinkedIn in a new tab. Send Ashutosh a message.
-            </p>
-            <div className="mt-6 flex items-center justify-center gap-5 text-sm">
+            <div className="grid w-full max-w-lg grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4">
+              <div>
+                <Button
+                  asChild
+                  className="w-full h-12 bg-primary text-white font-bold px-6 rounded-md text-xl hover:bg-primary/90 transition-colors"
+                >
+                  <a
+                    href={INVITE_LINKEDIN_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-describedby="hero-invite-help"
+                  >
+                    Request an Invite
+                  </a>
+                </Button>
+                <p id="hero-invite-help" className="mt-2 text-sm text-muted-foreground">
+                  Opens LinkedIn in a new tab. Send Ashutosh a message.
+                </p>
+              </div>
+              <div>
+                <Button
+                  asChild
+                  className="w-full h-12 bg-foreground text-background font-bold text-xl hover:bg-foreground/90"
+                >
+                  <Link href={ROUTES.app} aria-describedby="hero-browse-help">
+                    Browse dishes
+                  </Link>
+                </Button>
+                <p id="hero-browse-help" className="mt-2 text-sm text-muted-foreground">
+                  No invite needed to browse.
+                </p>
+              </div>
+            </div>
+            <div className="mt-5 text-sm">
               <Link
                 href={ROUTES.signup}
-                className="text-muted-foreground hover:text-foreground transition-colors"
+                className="inline-flex min-h-11 items-center text-foreground font-semibold underline underline-offset-4 hover:text-foreground/80 transition-colors"
               >
-                Already have an invite code?
-              </Link>
-              <Link
-                href={ROUTES.app}
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Browse dishes →
+                Already have an invite code? → Sign up.
               </Link>
             </div>
           </div>
@@ -291,9 +297,9 @@ export function LandingPage() {
           <div className="mt-6 flex items-center justify-center gap-5 text-sm">
             <Link
               href={ROUTES.signup}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex min-h-11 items-center text-foreground font-semibold underline underline-offset-4 hover:text-foreground/80 transition-colors"
             >
-              Already have an invite code?
+              Already have an invite code? → Sign up.
             </Link>
             <Link
               href={ROUTES.app}
@@ -333,13 +339,15 @@ export function LandingPage() {
             href={INVITE_LINKEDIN_URL}
             target="_blank"
             rel="noopener noreferrer"
+            tabIndex={showSticky ? undefined : -1}
           >
             Request an Invite
           </a>
         </Button>
         <Link
           href={ROUTES.app}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
+          tabIndex={showSticky ? undefined : -1}
+          className="inline-flex min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
         >
           Browse dishes
         </Link>
