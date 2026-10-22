@@ -452,7 +452,7 @@ export default function AccountPage() {
             <div className="space-y-2 pt-4 border-t">
               <Label className="text-base font-medium">Send Feedback</Label>
               <p className="text-sm text-muted-foreground">
-                Found a bug? Have a suggestion? We'd love to hear from you!
+                Found a bug? Have a suggestion? We&apos;d love to hear from you!
               </p>
               <Textarea
                 placeholder="Share your thoughts, report issues, or suggest features..."

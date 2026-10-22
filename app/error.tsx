@@ -24,7 +24,7 @@ export default function Error({
         <div className="space-y-2">
           <h1 className="text-4xl font-bold text-destructive">Something went wrong!</h1>
           <p className="text-muted-foreground">
-            We're sorry for the inconvenience. Please try again or return home.
+            We&apos;re sorry for the inconvenience. Please try again or return home.
           </p>
         </div>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">

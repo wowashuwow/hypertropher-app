@@ -95,7 +95,7 @@ export default function MyListPage() {
     <ProtectedRoute>
       <MainLayout>
         <div className="max-w-7xl mx-auto py-8 px-6">
-          <h1 className="text-3xl font-bold text-foreground mb-8">Your 'Want to Try' List</h1>
+          <h1 className="text-3xl font-bold text-foreground mb-8">Your &apos;Want to Try&apos; List</h1>
 
           {loading ? (
             <div className="text-center py-16">

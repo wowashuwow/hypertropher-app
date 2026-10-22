@@ -223,7 +223,7 @@ export default function MyDishesPage() {
             </div>
           ) : (
             <div className="text-center py-16">
-              <p className="text-muted-foreground text-lg mb-4">You haven't contributed any dishes yet.</p>
+              <p className="text-muted-foreground text-lg mb-4">You haven&apos;t contributed any dishes yet.</p>
               <p className="text-muted-foreground">Start sharing your favorite high-protein meals!</p>
             </div>
           )}

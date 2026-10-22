@@ -225,7 +225,7 @@ export function RestaurantInput({
               disabled={disabled}
             >
               <Plus className="w-4 h-4 mr-2 flex-shrink-0" />
-              <span className="text-xs sm:text-sm">Can't find the restaurant? Must be a cloud kitchen. Add it manually.</span>
+              <span className="text-xs sm:text-sm">Can&apos;t find the restaurant? Must be a cloud kitchen. Add it manually.</span>
             </Button>
           </div>
         </div>

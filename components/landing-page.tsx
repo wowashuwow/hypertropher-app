@@ -110,7 +110,7 @@ export function LandingPage() {
                   Leaving gains on the table
                 </p>
                 <p className="text-base text-foreground/75 leading-relaxed">
-                  You're training hard, but if you can't hit your protein goals outside the gym, you're leaving results on the table.
+                  You&apos;re training hard, but if you can&apos;t hit your protein goals outside the gym, you&apos;re leaving results on the table.
                 </p>
               </div>
 
@@ -165,7 +165,7 @@ export function LandingPage() {
                 No more wasted workouts
               </p>
               <p className="text-base text-foreground/75 leading-relaxed">
-                When you know it's high protein before you order, you know you're making gains.
+                When you know it&apos;s high protein before you order, you know you&apos;re making gains.
               </p>
             </div>
 

@@ -260,7 +260,7 @@ export default function SignUpPage() {
 
                   {/* Toggle to Signup */}
                   <div className="text-center text-sm text-muted-foreground mt-4">
-                    Don't have an account?{" "}
+                    Don&apos;t have an account?{" "}
                     <button
                       type="button"
                       onClick={() => setAuthMode('signup')}

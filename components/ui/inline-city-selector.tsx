@@ -53,7 +53,7 @@ export function InlineCitySelector({
             className="cursor-pointer text-primary font-medium hover:bg-primary/10"
             onSelect={onBeFirstClick}
           >
-            Can't find your city?
+            Can&apos;t find your city?
           </SelectItem>
         </SelectContent>
       </Select>
