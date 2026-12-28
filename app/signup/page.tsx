@@ -11,15 +11,22 @@ import { useRouter } from "next/navigation"
 import { Check, X, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { INVITE_LINKEDIN_URL } from "@/lib/constants"
+import { createClient } from "@/lib/supabase/client"
+
+// Password login is available only in development against the isolated test project.
+// Next's production build removes this branch, including when targeting the test DB.
+const isLocalTestPasswordLogin = process.env.NODE_ENV === 'development'
+  && process.env.NEXT_PUBLIC_SUPABASE_URL === 'https://hfrurtkbzzbphqwxeblh.supabase.co'
 
 type AuthMode = 'signup' | 'login'
 
 export default function SignUpPage() {
-  const [authMode, setAuthMode] = useState<AuthMode>('signup')
+  const [authMode, setAuthMode] = useState<AuthMode>(isLocalTestPasswordLogin ? 'login' : 'signup')
   
   // Form fields
   const [inviteCode, setInviteCode] = useState("")
   const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
   
   // UI states
   const [isLoading, setIsLoading] = useState(false)
@@ -89,6 +96,17 @@ export default function SignUpPage() {
       if (!email) {
         setMessage({type: 'error', text: 'Email is required'})
         setIsLoading(false)
+        return
+      }
+
+      if (isLocalTestPasswordLogin) {
+        const { error } = await createClient().auth.signInWithPassword({ email, password })
+        if (error) {
+          setMessage({ type: 'error', text: 'Invalid email or test password.' })
+          return
+        }
+        // Reload to discard any cached profile belonging to a previous test user.
+        window.location.assign('/app')
         return
       }
 
@@ -239,6 +257,9 @@ export default function SignUpPage() {
               ) : (
                 /* LOGIN FORM */
                 <form key="login-form" onSubmit={handleLogin} className="space-y-4 auth-form-enter">
+                  {isLocalTestPasswordLogin && (
+                    <p className="text-sm text-foreground/75">Local test project · sign in with your test password.</p>
+                  )}
                   {/* Email field */}
                   <div className="space-y-2">
                     <Label htmlFor="loginEmail">Email</Label>
@@ -252,6 +273,21 @@ export default function SignUpPage() {
                       disabled={isLoading}
                     />
                   </div>
+
+                  {isLocalTestPasswordLogin && (
+                    <div className="space-y-2">
+                      <Label htmlFor="testPassword">Test account password</Label>
+                      <Input
+                        id="testPassword"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        disabled={isLoading}
+                      />
+                    </div>
+                  )}
 
                   {/* Submit Button */}
                   <Button type="submit" className="w-full" disabled={isLoading}>
