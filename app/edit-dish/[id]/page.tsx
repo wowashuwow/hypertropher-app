@@ -1,5 +1,6 @@
 "use client"
 
+import { toast } from "sonner"
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { MainLayout } from "@/components/main-layout"
@@ -13,6 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { RestaurantInput } from "@/components/ui/restaurant-input"
 import { RestaurantInput as RestaurantInputType } from "@/types/restaurant"
 import { useDeliveryAppsForCity } from "@/lib/hooks/use-delivery-apps"
+import { getDeliveryAppsForCity } from "@/lib/delivery-apps"
 import { useGeolocation } from "@/lib/hooks/use-geolocation"
 import { ArrowLeft, Save, X, AlertCircle, Camera } from "lucide-react"
 import { cn, toTitleCase } from "@/lib/utils"
@@ -65,7 +67,8 @@ interface Dish {
 export default function EditDishPage() {
   const params = useParams()
   const router = useRouter()
-  const { user } = useSession()
+  const { user, userProfile } = useSession()
+  const currentUserId = user?.id
   const { invalidateCache: invalidateDishesCache } = useDishesCache()
   const dishId = params.id as string
 
@@ -95,13 +98,12 @@ export default function EditDishPage() {
   const isGoogleMapsRestaurant = restaurant?.type === 'google_maps'
   const isCloudKitchen = restaurant?.type === 'manual'
   const hasInStore = isGoogleMapsRestaurant // Google Maps restaurants automatically have In-Store
-  const hasOnlineAvailability = currentDeliveryApps.length > 0 // Current delivery apps mean Online
   const [price, setPrice] = useState("")
   const [protein, setProtein] = useState<"Overloaded" | "Assured">("Assured")
   const [taste, setTaste] = useState<"Exceptional" | "Assured">("Assured")
   const [satisfaction, setSatisfaction] = useState<"Daily Fuel" | "Assured">("Assured")
   const [comment, setComment] = useState("")
-  const [userCity, setUserCity] = useState("")
+  const userCity = userProfile?.city || ""
 
   // Geolocation hook
   const {
@@ -114,8 +116,15 @@ export default function EditDishPage() {
     checkGeolocationSupport,
   } = useGeolocation()
 
-  // Delivery apps filtering based on user's city
-  const { availableApps, country, hasApps } = useDeliveryAppsForCity(userCity || "")
+  // Delivery apps follow the restaurant, independently of the browsing city.
+  const { availableApps, country, hasApps } = useDeliveryAppsForCity(restaurant?.city || "")
+  const { country: originalCountry } = useDeliveryAppsForCity(dish?.restaurant?.city || dish?.city || "")
+  // A move to another country uses that region's apps. Within the original region,
+  // keep removals made by the reporting system rather than restoring all apps.
+  const deliveryAppsToSave = country && originalCountry && country !== originalCountry
+    ? availableApps
+    : currentDeliveryApps.filter(app => availableApps.includes(app))
+  const hasOnlineAvailability = deliveryAppsToSave.length > 0
 
   // Restaurant selection is now handled by RestaurantInput component
 
@@ -128,7 +137,7 @@ export default function EditDishPage() {
 
       try {
         setLoading(true)
-        const response = await fetch('/api/dishes')
+        const response = await fetch(`/api/dishes?id=${encodeURIComponent(dishId)}`)
         if (!response.ok) {
           throw new Error('Failed to fetch dishes')
         }
@@ -140,7 +149,7 @@ export default function EditDishPage() {
         }
 
         // Check if user owns this dish
-        if (dish.user_id !== user?.id) {
+        if (dish.user_id !== currentUserId) {
           throw new Error('You can only edit your own dishes')
         }
 
@@ -153,6 +162,7 @@ export default function EditDishPage() {
           if (dish.restaurant.source_type === 'google_maps') {
             setRestaurant({
               type: 'google_maps',
+              city: dish.restaurant.city,
               googleMapsData: {
                 place_id: dish.restaurant.place_id,
                 name: dish.restaurant.name,
@@ -168,6 +178,7 @@ export default function EditDishPage() {
           } else {
             setRestaurant({
               type: 'manual',
+              city: dish.restaurant.city,
               manualData: {
                 name: dish.restaurant.name,
                 address: dish.restaurant.manual_address,
@@ -179,6 +190,7 @@ export default function EditDishPage() {
           // Fallback for legacy data
           setRestaurant({
             type: 'manual',
+            city: dish.city,
             manualData: {
               name: dish.restaurant_name,
               isCloudKitchen: dish.availability === 'Online'
@@ -209,27 +221,10 @@ export default function EditDishPage() {
       }
     }
 
-    if (user) {
+    if (currentUserId) {
       fetchDish()
     }
-  }, [dishId, user])
-
-  // Fetch user's city for delivery app filtering
-  useEffect(() => {
-    const fetchUserCity = async () => {
-      try {
-        const response = await fetch('/api/users')
-        if (response.ok) {
-          const data = await response.json()
-          setUserCity(data.city || "")
-        }
-      } catch (error) {
-        console.error('Error fetching user city:', error)
-      }
-    }
-
-    fetchUserCity()
-  }, [])
+  }, [dishId, currentUserId])
 
   // Photo upload function
   const uploadPhoto = async (file: File): Promise<string> => {
@@ -378,6 +373,10 @@ export default function EditDishPage() {
         alert("Please select or add a restaurant.")
         return
       }
+      if (restaurant.type === "manual" && !restaurant.city) {
+        alert("Please select the restaurant’s city before saving.")
+        return
+      }
       if (!dishName.trim()) {
         alert("Dish name is required.")
         return
@@ -386,7 +385,7 @@ export default function EditDishPage() {
         alert("Protein source is required.")
         return
       }
-      if (!hasInStore && currentDeliveryApps.length === 0) {
+      if (!hasInStore && deliveryAppsToSave.length === 0) {
         alert("Please ensure at least one availability option (In-Store or delivery apps).")
         return
       }
@@ -429,15 +428,23 @@ export default function EditDishPage() {
         })
 
         if (!response.ok) {
-          throw new Error('Failed to create/find restaurant')
+          throw new Error((await response.json()).error || 'Failed to create/find restaurant')
         }
 
         const { restaurant: restaurantData } = await response.json()
-        return restaurantData.id
+        return restaurantData as { id: string; city: string }
       }
 
       // 1. Create or find restaurant
-      const restaurantId = await createOrFindRestaurant(restaurant, dish.city)
+      const savedRestaurant = await createOrFindRestaurant(restaurant, restaurant.city || "")
+      const restaurantId = savedRestaurant.id
+      const savedRegion = getDeliveryAppsForCity(savedRestaurant.city)
+      const savedDeliveryApps = savedRegion.country !== originalCountry
+        ? savedRegion.availableApps
+        : currentDeliveryApps.filter(app => savedRegion.availableApps.includes(app))
+      if (!hasInStore && savedDeliveryApps.length === 0) {
+        throw new Error("Please ensure at least one availability option (In-Store or delivery apps).")
+      }
 
       // 2. Upload new photo if provided (use compressed version if available)
       let finalImageUrl = imageUrl // Start with existing image
@@ -499,7 +506,7 @@ export default function EditDishPage() {
 
       // Add new availability channels
       if (hasInStore) {
-        await fetch('/api/dishes/availability-channels', {
+        const inStoreResponse = await fetch('/api/dishes/availability-channels', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -507,11 +514,11 @@ export default function EditDishPage() {
             channel: 'In-Store',
           }),
         })
+        if (!inStoreResponse.ok) throw new Error("Failed to save in-store availability. Please retry.")
       }
 
-      // Preserve current delivery apps that are still valid (in availableApps)
-      // This ensures reported/removed apps stay removed and aren't re-added
-      if (currentDeliveryApps.length > 0) {
+      // Preserve valid existing apps, or use the destination region after a country change.
+      if (savedDeliveryApps.length > 0) {
         const channelResponse = await fetch('/api/dishes/availability-channels', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -521,15 +528,12 @@ export default function EditDishPage() {
           }),
         })
 
+        if (!channelResponse.ok) throw new Error("Failed to save online availability. Please retry.")
         const { availabilityChannel } = await channelResponse.json()
         const availabilityChannelId = availabilityChannel.id
 
-        // Only add apps that are:
-        // 1. Currently on the dish (preserve state)
-        // 2. Still in availableApps (valid for current city/region)
-        const appsToAdd = currentDeliveryApps.filter(app => 
-          availableApps.includes(app)
-        )
+        // Derived above without restoring removed apps in the original region.
+        const appsToAdd = savedDeliveryApps
 
         for (const app of appsToAdd) {
           const deliveryAppResponse = await fetch('/api/dishes/delivery-apps', {
@@ -551,7 +555,13 @@ export default function EditDishPage() {
 
       // Invalidate dishes cache so discover page shows updated dish
       invalidateDishesCache()
-      alert("Dish updated successfully!")
+      toast.success(`Dish updated in ${savedRestaurant.city}.`, {
+        description: savedRestaurant.city !== userCity
+          ? `You’re currently browsing in ${userCity} so it won’t appear in My Dishes until you change your city to ${savedRestaurant.city} in Settings.`
+          : undefined,
+        duration: savedRestaurant.city !== userCity ? 10000 : 4000,
+        closeButton: true,
+      })
       router.push('/my-dishes')
     } catch (err) {
       console.error('Error updating dish:', err)
@@ -655,6 +665,7 @@ export default function EditDishPage() {
                 <RestaurantInput
                   value={restaurant}
                   onChange={setRestaurant}
+                  disabled={saving}
                   userCity={userCity}
                   userLocation={userLocation}
                   locationPermissionGranted={locationPermissionGranted}
@@ -864,7 +875,7 @@ export default function EditDishPage() {
                   <Button
                     type="submit"
                     className="flex-1"
-                    disabled={saving || uploadStatus === 'uploading' || !restaurant || !dishName || !proteinSource || (!hasInStore && currentDeliveryApps.length === 0) || !price}
+                    disabled={saving || uploadStatus === 'uploading' || (!restaurant || (restaurant.type === "manual" ? !restaurant.city : !restaurant.googleMapsData?.place_id)) || !dishName || !proteinSource || (!hasInStore && deliveryAppsToSave.length === 0) || !price}
                   >
                     <Save className="w-4 h-4 mr-2" />
                     {uploadStatus === 'uploading' 

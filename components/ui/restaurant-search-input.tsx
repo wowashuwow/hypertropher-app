@@ -8,13 +8,13 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { useGooglePlaces } from "@/lib/hooks/use-google-places"
-import { RestaurantResult } from "@/lib/hooks/use-google-places"
+import type { GoogleRestaurantSelection } from "@/types/restaurant"
 import { cn } from "@/lib/utils"
 
 interface RestaurantSearchInputProps {
   value?: string
   onChange: (value: string) => void
-  onSelect: (restaurant: RestaurantResult) => void
+  onSelect: (restaurant: GoogleRestaurantSelection) => void
   userCity: string
   userLocation: { lat: number; lng: number } | null
   disabled?: boolean
@@ -33,14 +33,15 @@ export function RestaurantSearchInput({
   const [isOpen, setIsOpen] = useState(false)
   const [predictions, setPredictions] = useState<google.maps.places.AutocompletePrediction[]>([])
   const [loading, setLoading] = useState(false)
-  const [selectedRestaurant, setSelectedRestaurant] = useState<RestaurantResult | null>(null)
+  const [selectedRestaurant, setSelectedRestaurant] = useState<GoogleRestaurantSelection | null>(null)
   const [dropdownPosition, setDropdownPosition] = useState<{top: number, left: number, width: number}>({top: 0, left: 0, width: 0})
   const inputRef = useRef<HTMLInputElement>(null)
+  const requestId = useRef(0)
+  useEffect(() => () => { requestId.current++; if (debounceRef.current) clearTimeout(debounceRef.current) }, [])
   const debounceRef = useRef<NodeJS.Timeout>()
 
   const {
     googleMapsLoaded,
-    searchRestaurants,
     getAutocompletePredictions,
     loading: googleMapsLoading,
   } = useGooglePlaces({ userCity, userLocation })
@@ -65,6 +66,7 @@ export function RestaurantSearchInput({
       clearTimeout(debounceRef.current)
     }
 
+    const currentRequest = requestId.current
     debounceRef.current = setTimeout(async () => {
       console.log('🔍 RestaurantSearchInput: Executing search', { query, googleMapsLoaded });
 
@@ -80,12 +82,12 @@ export function RestaurantSearchInput({
       try {
         const autocompletePredictions = await getAutocompletePredictions(query)
         console.log('📥 RestaurantSearchInput: Received predictions:', autocompletePredictions.length);
-        setPredictions(autocompletePredictions)
+        if (currentRequest === requestId.current) setPredictions(autocompletePredictions)
       } catch (error) {
         console.error('❌ RestaurantSearchInput: Autocomplete search failed:', error)
-        setPredictions([])
+        if (currentRequest === requestId.current) setPredictions([])
       } finally {
-        setLoading(false)
+        if (currentRequest === requestId.current) setLoading(false)
       }
     }, 300)
   }
@@ -96,6 +98,8 @@ export function RestaurantSearchInput({
     const query = e.target.value
     console.log('⌨️ Input change:', query, 'Current value:', value)
     
+    requestId.current++
+    setLoading(false)
     onChange(query)
     
     // Only clear selectedRestaurant if this is user typing (not programmatic selection)
@@ -113,99 +117,29 @@ export function RestaurantSearchInput({
     }
   }
 
-  // Handle restaurant selection from autocomplete
-  const handleRestaurantSelect = async (prediction: google.maps.places.AutocompletePrediction) => {
-    const restaurantName = prediction.structured_formatting.main_text
-    console.log('🍽️ Selecting restaurant:', restaurantName)
-    console.log('🍽️ Current value before:', value)
-    
-    onChange(restaurantName)
-    
-    console.log('🍽️ onChange called with:', restaurantName)
+  // Selection keeps Google's exact ID. Location is verified once, on submission.
+  const handleRestaurantSelect = (prediction: google.maps.places.AutocompletePrediction) => {
+    requestId.current++
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    const selection: GoogleRestaurantSelection = {
+      place_id: prediction.place_id,
+      name: prediction.structured_formatting.main_text,
+      formatted_address: prediction.description,
+    }
+    onChange(selection.name)
+    setSelectedRestaurant(selection)
+    onSelect(selection)
     setIsOpen(false)
     setPredictions([])
-
-    // Perform detailed search to get complete restaurant data
-    console.log('🔍 Fetching detailed restaurant data...')
-    try {
-      setLoading(true)
-      const restaurants = await searchRestaurants(prediction.structured_formatting.main_text)
-      
-      // Find the matching restaurant by place_id or best match by name
-      const matchingRestaurant = restaurants.find(r => 
-        r.place_id === prediction.place_id || 
-        r.name.toLowerCase().includes(prediction.structured_formatting.main_text.toLowerCase())
-      )
-
-      if (matchingRestaurant) {
-        setSelectedRestaurant(matchingRestaurant)
-        onSelect(matchingRestaurant)
-        console.log('✅ Selected restaurant:', matchingRestaurant.name)
-      } else if (restaurants.length > 0) {
-        // Use the first result if exact match not found
-        setSelectedRestaurant(restaurants[0])
-        onSelect(restaurants[0])
-        console.log('⚠️ Used fallback restaurant:', restaurants[0].name)
-      } else {
-        console.warn('⚠️ No restaurant details found, using autocomplete data only')
-        // Fallback to basic prediction data if details not found
-        const fallbackRestaurant: RestaurantResult = {
-          place_id: prediction.place_id,
-          name: prediction.structured_formatting.main_text,
-          formatted_address: prediction.description,
-          geometry: {
-            location: {
-              lat: 0, // Placeholder
-              lng: 0, // Placeholder
-            },
-          },
-        }
-        setSelectedRestaurant(fallbackRestaurant)
-        onSelect(fallbackRestaurant)
-      }
-    } catch (error) {
-      console.error('❌ Failed to get restaurant details:', error)
-      // Fallback to basic prediction data on error
-      const fallbackRestaurant: RestaurantResult = {
-        place_id: prediction.place_id,
-        name: prediction.structured_formatting.main_text,
-        formatted_address: prediction.description,
-        geometry: {
-          location: {
-            lat: 0, // Placeholder
-            lng: 0, // Placeholder
-          },
-        },
-      }
-      setSelectedRestaurant(fallbackRestaurant)
-      onSelect(fallbackRestaurant)
-    } finally {
-      setLoading(false)
-    }
+    setLoading(false)
   }
 
-  // Handle manual search (when user presses Enter or clicks search)
+  // Search opens explicit choices; never silently choose the first text-search result.
   const handleManualSearch = async () => {
-    const currentValue = value || ""
-    if (!currentValue.trim() || !googleMapsLoaded) return
-
-    try {
-      setLoading(true)
-      const restaurants = await searchRestaurants(currentValue)
-
-      if (restaurants.length > 0) {
-        const bestRestaurant = restaurants[0]
-        setSelectedRestaurant(bestRestaurant)
-        onSelect(bestRestaurant)
-      }
-
-      setIsOpen(false)
-      setPredictions([])
-    } catch (error) {
-      console.error('Manual search failed:', error)
-    } finally {
-      setLoading(false)
-    }
+    if (!value?.trim() || !googleMapsLoaded) return
+    calculateDropdownPosition()
+    setIsOpen(true)
+    debouncedSearch(value)
   }
 
   // Handle clicking outside to close dropdown

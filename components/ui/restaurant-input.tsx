@@ -6,9 +6,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { CitySearchInput } from "./city-search-input"
 import { RestaurantSearchInput } from "./restaurant-search-input"
 import type { RestaurantInput } from "@/types/restaurant"
-import { RestaurantResult } from "@/lib/hooks/use-google-places"
+import type { GoogleRestaurantSelection } from "@/types/restaurant"
 import { cn } from "@/lib/utils"
 
 interface RestaurantInputProps {
@@ -42,55 +43,39 @@ export function RestaurantInput({
   onRequestLocationPermission,
 }: RestaurantInputProps) {
   const [isManualEntry, setIsManualEntry] = useState(value?.type === 'manual')
-  const [selectedGoogleMapsRestaurant, setSelectedGoogleMapsRestaurant] = useState<RestaurantResult | null>(
+  const [selectedGoogleMapsRestaurant, setSelectedGoogleMapsRestaurant] = useState<GoogleRestaurantSelection | null>(
     value?.type === 'google_maps' && value.googleMapsData
-      ? {
-          place_id: value.googleMapsData.place_id,
-          name: value.googleMapsData.name,
-          formatted_address: value.googleMapsData.formatted_address,
-          geometry: {
-            location: {
-              lat: value.googleMapsData.geometry.location.lat,
-              lng: value.googleMapsData.geometry.location.lng,
-            },
-          },
-        }
+      ? { ...value.googleMapsData, city: value.city }
       : null
   )
   const [inputValue, setInputValue] = useState(
     value?.type === 'google_maps' && value.googleMapsData ? value.googleMapsData.name : ''
   )
+  const [manualCityPending, setManualCityPending] = useState(false)
   const [manualData, setManualData] = useState({
     name: value?.type === 'manual' && value.manualData ? value.manualData.name : '',
+    city: value?.type === 'manual' ? value.city || '' : '',
+    address: value?.manualData?.address,
   })
 
   // Update parent component when selection changes
   useEffect(() => {
     if (isManualEntry) {
-      onChange({ type: 'manual', manualData: { name: manualData.name, isCloudKitchen: true } })
+      onChange({ type: 'manual', city: manualCityPending ? '' : manualData.city, manualData: { name: manualData.name, address: manualData.address, isCloudKitchen: true } })
     } else {
       if (selectedGoogleMapsRestaurant) {
         onChange({
           type: 'google_maps',
-          googleMapsData: {
-            place_id: selectedGoogleMapsRestaurant.place_id,
-            name: selectedGoogleMapsRestaurant.name,
-            formatted_address: selectedGoogleMapsRestaurant.formatted_address,
-            geometry: {
-              location: {
-                lat: selectedGoogleMapsRestaurant.geometry.location.lat,
-                lng: selectedGoogleMapsRestaurant.geometry.location.lng,
-              },
-            },
-          },
+          city: selectedGoogleMapsRestaurant.city,
+          googleMapsData: selectedGoogleMapsRestaurant,
         })
       } else {
         onChange(null)
       }
     }
-  }, [isManualEntry, selectedGoogleMapsRestaurant, manualData, onChange])
+  }, [isManualEntry, selectedGoogleMapsRestaurant, manualData, manualCityPending, onChange])
 
-  const handleGoogleMapsSelect = (result: RestaurantResult | null) => {
+  const handleGoogleMapsSelect = (result: GoogleRestaurantSelection | null) => {
     setSelectedGoogleMapsRestaurant(result)
     if (result) {
       setInputValue(result.name)
@@ -108,6 +93,9 @@ export function RestaurantInput({
   return (
     <div className={cn("space-y-3", className)}>
       <Label className="text-base font-semibold">Select Restaurant *</Label>
+      {value?.city && <p className="text-sm text-foreground" role="status">
+        Restaurant city: {value.city}{value.city !== userCity && ` · Browsing city: ${userCity}`}
+      </p>}
       
       {!isManualEntry ? (
         <div className="space-y-3 p-4 border border-border rounded-lg bg-muted/30">
@@ -249,6 +237,11 @@ export function RestaurantInput({
               />
             </div>
             
+            <div className="space-y-2">
+              <Label htmlFor="manual-restaurant-city">Restaurant city *</Label>
+              <CitySearchInput id="manual-restaurant-city" onSelectionPendingChange={setManualCityPending} value={manualData.city} onChange={(city) => setManualData(prev => ({ ...prev, city }))} disabled={disabled} />
+              <p className="text-xs text-muted-foreground">Choose where this kitchen is located, even if you browse another city.</p>
+            </div>
             <div className="text-center">
               <Button
                 type="button"

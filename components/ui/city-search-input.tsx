@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils"
 import { useGooglePlaces, CityResult } from "@/lib/hooks/use-google-places"
 
 interface CitySearchInputProps {
+  id?: string
+  onSelectionPendingChange?: (pending: boolean) => void
   value: string
   onChange: (city: string) => void
   placeholder?: string
@@ -17,6 +19,8 @@ interface CitySearchInputProps {
 export function CitySearchInput({
   value,
   onChange,
+  id,
+  onSelectionPendingChange,
   placeholder = "Search for a city...",
   disabled = false,
   className
@@ -74,6 +78,7 @@ export function CitySearchInput({
 
   const handleCitySelect = (city: CityResult) => {
     setQuery(city.city_country) // Store city, country format
+    onSelectionPendingChange?.(false)
     onChange(city.city_country)
     setIsOpen(false)
     setSelected(true) // Mark that a city was just selected
@@ -82,6 +87,7 @@ export function CitySearchInput({
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    onSelectionPendingChange?.(true)
     setQuery(e.target.value)
     setHasUserInteracted(true) // Mark as user interaction
     setSelected(false) // Reset selected state when user starts typing
@@ -112,6 +118,7 @@ export function CitySearchInput({
       <div className="relative">
         <MapPin className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
         <Input
+          id={id}
           ref={inputRef}
           value={query}
           onChange={handleInputChange}

@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { toast } from "sonner"
+import { useState } from "react"
 import { Upload, AlertCircle } from "lucide-react"
 import { MainLayout } from "@/components/main-layout"
 import { ProtectedRoute } from "@/lib/auth/route-protection"
@@ -11,9 +12,11 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { RestaurantInput } from "@/components/ui/restaurant-input"
+import { useSession } from "@/lib/auth/session-provider"
 import { RestaurantInput as RestaurantInputType } from "@/types/restaurant"
 import { useGeolocation } from "@/lib/hooks/use-geolocation"
 import { useDeliveryAppsForCity } from "@/lib/hooks/use-delivery-apps"
+import { getDeliveryAppsForCity } from "@/lib/delivery-apps"
 import { createClient } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import { cn, toTitleCase } from "@/lib/utils"
@@ -47,7 +50,8 @@ export default function AddDishPage() {
   const [compressedPhoto, setCompressedPhoto] = useState<File | null>(null)
   const [isCompressing, setIsCompressing] = useState(false)
   const [compressionComplete, setCompressionComplete] = useState(false)
-  const [userCity, setUserCity] = useState("Mumbai")
+  const { userProfile } = useSession()
+  const userCity = userProfile?.city || ""
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'completed' | 'error'>('idle')
@@ -66,25 +70,8 @@ export default function AddDishPage() {
     checkGeolocationSupport,
   } = useGeolocation()
 
-  // Delivery apps filtering based on user's city
-  const { availableApps, country, hasApps } = useDeliveryAppsForCity(userCity || "")
-
-  // Fetch user's profile data to get their selected city
-  useEffect(() => {
-    const fetchUserProfile = async () => {
-      try {
-        const response = await fetch('/api/users')
-        if (response.ok) {
-          const data = await response.json()
-          setUserCity(data.city || "Mumbai")
-        }
-      } catch (error) {
-        console.error('Error fetching user profile:', error)
-      }
-    }
-
-    fetchUserProfile()
-  }, [])
+  // Delivery apps follow the restaurant, independently of the browsing city.
+  const { availableApps, country, hasApps } = useDeliveryAppsForCity(restaurant?.city || "")
 
   // Automatic availability logic
   const isGoogleMapsRestaurant = restaurant?.type === 'google_maps'
@@ -143,12 +130,12 @@ export default function AddDishPage() {
     if (!response.ok) {
       const errorData = await response.json()
       console.error("❌ Frontend: Restaurant API failed:", errorData)
-      throw new Error('Failed to create/find restaurant')
+      throw new Error(errorData.error || 'Failed to create/find restaurant')
     }
 
     const { restaurant } = await response.json()
     console.log("✅ Frontend: Restaurant created/found:", restaurant)
-    return restaurant.id
+    return restaurant as { id: string; city: string }
   }
 
   const uploadPhoto = async (photo: File) => {
@@ -211,11 +198,17 @@ export default function AddDishPage() {
       return
     }
     
+    if (restaurant.type === "manual" && !restaurant.city) {
+      alert("Please select the restaurant’s city before saving.")
+      return
+    }
     setIsLoading(true)
 
     try {
       // 1. Create or find restaurant
-      const restaurantId = await createOrFindRestaurant(restaurant, userCity)
+      const savedRestaurant = await createOrFindRestaurant(restaurant, restaurant.city || "")
+      const restaurantId = savedRestaurant.id
+      const savedRegion = getDeliveryAppsForCity(savedRestaurant.city)
 
       // 2. Upload photo if provided (use compressed version if available)
       let imageUrl = ""
@@ -256,7 +249,7 @@ export default function AddDishPage() {
 
       // 4. Create availability channels
       if (hasInStore) {
-        await fetch('/api/dishes/availability-channels', {
+        const inStoreResponse = await fetch('/api/dishes/availability-channels', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -264,9 +257,10 @@ export default function AddDishPage() {
             channel: 'In-Store',
           }),
         })
+        if (!inStoreResponse.ok) throw new Error("Failed to save in-store availability. Please retry.")
       }
 
-      if (hasOnlineAvailability) {
+      if (savedRegion.hasApps) {
         const channelResponse = await fetch('/api/dishes/availability-channels', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -276,11 +270,12 @@ export default function AddDishPage() {
           }),
         })
 
+        if (!channelResponse.ok) throw new Error("Failed to save online availability. Please retry.")
         const { availabilityChannel } = await channelResponse.json()
         const availabilityChannelId = availabilityChannel.id
 
         // 5. Add delivery apps (auto-apply all available apps for the region)
-        for (const app of availableApps) {
+        for (const app of savedRegion.availableApps) {
           const deliveryAppResponse = await fetch('/api/dishes/delivery-apps', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -300,7 +295,13 @@ export default function AddDishPage() {
 
       // Invalidate dishes cache so discover page shows new dish
       invalidateDishesCache()
-      alert("Dish submitted successfully!")
+      toast.success(`Dish added to ${savedRestaurant.city}.`, {
+        description: savedRestaurant.city !== userCity
+          ? `You’re currently browsing in ${userCity} so it won’t appear in My Dishes until you change your city to ${savedRestaurant.city} in Settings.`
+          : undefined,
+        duration: savedRestaurant.city !== userCity ? 10000 : 4000,
+        closeButton: true,
+      })
       router.push(ROUTES.app)
     } catch (error) {
       console.error("Submission Error:", error)
@@ -351,6 +352,7 @@ export default function AddDishPage() {
               <RestaurantInput
                   value={restaurant}
                 onChange={setRestaurant}
+                disabled={isLoading}
                   userCity={userCity}
                   userLocation={userLocation}
                 locationPermissionGranted={locationPermissionGranted}
@@ -502,7 +504,7 @@ export default function AddDishPage() {
                 type="submit" 
                 className="w-full" 
                 size="lg" 
-                disabled={isLoading || !restaurant || !dishName || !proteinSource || (!hasInStore && !hasOnlineAvailability) || !price}
+                disabled={isLoading || (!restaurant || (restaurant.type === "manual" ? !restaurant.city : !restaurant.googleMapsData?.place_id)) || !dishName || !proteinSource || (!hasInStore && !hasOnlineAvailability) || !price}
               >
                 {isLoading ? (
                   uploadStatus === 'uploading' ? (

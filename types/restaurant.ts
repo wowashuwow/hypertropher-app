@@ -21,8 +21,9 @@ export interface Restaurant {
 }
 
 export interface RestaurantInput {
+  city?: string
   type: 'google_maps' | 'manual'
-  googleMapsData?: RestaurantResult
+  googleMapsData?: GoogleRestaurantSelection
   manualData?: {
     name: string
     address?: string
@@ -30,7 +31,12 @@ export interface RestaurantInput {
   }
 }
 
+// Autocomplete gives identity/display data; the server resolves location on save.
+export type GoogleRestaurantSelection = Pick<RestaurantResult, "place_id" | "name" | "formatted_address">
+  & Partial<Pick<RestaurantResult, "city" | "geometry">>
+
 export interface RestaurantResult {
+  city?: string
   place_id: string
   name: string
   formatted_address: string
