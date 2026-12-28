@@ -6,7 +6,7 @@ DROP POLICY IF EXISTS "Allow authenticated users to update restaurants" ON publi
 
 
 -- Rollback only alongside a deliberate code rollback (restores the previous broad policies):
--- GRANT INSERT, UPDATE ON public.restaurants TO anon, authenticated;
+-- GRANT INSERT, UPDATE, DELETE ON public.restaurants TO anon, authenticated;
 -- CREATE POLICY "Allow authenticated users to insert restaurants" ON public.restaurants
 --   FOR INSERT TO public WITH CHECK (auth.role() = 'authenticated');
 -- CREATE POLICY "Allow authenticated users to update restaurants" ON public.restaurants

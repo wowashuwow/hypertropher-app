@@ -81,24 +81,28 @@ The database schema has been redesigned to use a restaurant-centric approach tha
 application schema, constraints, indexes, policies and profile RPC without copying
 production rows. All nine tables have RLS; future tables require explicit grants.
 The bootstrap retains existing policies for baseline parity. The separate
-`supabase/restaurant-write-access.sql` migration is applied **only to test**:
-restaurant INSERT/UPDATE/DELETE are denied to browser roles; authenticated API
-requests verify Google location once on submission (no selection-time preview)
-or explicit manual city before a server-only
-service-role insert. Restaurant SELECT stays public. Other existing broad policies
-are unchanged; this does not claim general policy hardening. A production release
-needs this migration coordinated with the new API; rollback instructions are in
-the same file. No production migration or existing-record correction was applied. The profile RPC has an
-explicit search path and exposes only the existing name/photo fields.
+`supabase/restaurant-write-access.sql` migration was tested in isolation and
+applied to production on 2026-12-28 **after** the verified server write path was
+live (migration `20261228154939`, `restrict_restaurant_writes_to_verified_server`).
+Restaurant INSERT/UPDATE/DELETE are denied to browser roles; authenticated API
+requests verify Google location once on submission or validate an explicit manual
+city before a server-only service-role insert. Restaurant SELECT remains public.
+Other existing policies are unchanged; this is not general policy hardening.
+No production application rows were corrected. The Khandoli city correction still
+requires separate approval. Private grant/policy snapshots and a matching rollback
+were saved locally; rollback must be coordinated with any code rollback. The
+profile RPC has an explicit search path and exposes only name/photo fields.
 
 `node supabase/seed-test.mjs` seeds two synthetic users/restaurants/dishes and
 checks Auth, public browsing, guest write denial and owner isolation through the
 real test Data API. Credentials live only in ignored local files. Development uses
-`.env.development.local`; production builds and Vercel configuration are untouched.
+`.env.development.local`; production uses its configured Vercel environment.
 Server location verification requires `GOOGLE_PLACES_API_KEY` (Places API New),
 separate from the public browser Maps key. The server key is present locally and
-saved as a Vercel Secret; saving it does not deploy this feature. Vercel runtime
-and a preview database target still require verification before a deployed test.
+saved as Vercel Production/Preview Secrets. The production code deployment and
+read-only live smoke checks passed on 2026-12-28. No authenticated production
+write test was performed. Preview currently inherits the production Supabase
+configuration, so do not run write tests there without verifying isolation.
 
 A separate manual-review account was added to test Auth and `public.users` on
 2026-11-13, with Pune as its initial city and no password. It is independent of the

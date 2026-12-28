@@ -960,7 +960,7 @@ Add a fourth solution column as the direct counterpart to "Leaving gains on the 
 
 ### Agreed work before Stage 16 (2026-10-22)
 
-**Status (2026-11-15): Homepage changes pushed. Restaurant-city implementation and tests exist on `codex/restaurant-city-fix`, with schema/policy changes confined to the isolated test project; the single-lookup city flow is user-verified locally, with styled toast feedback and the revised copy checked; branch push is approved. Production data is unchanged. Spelling assistance remains planned. See BUG-050 for executed checks and current handoff state.**
+**Status (2026-12-28): Homepage and restaurant-city code are deployed to production, including the tested restaurant-write permission migration. The city flow is user-verified locally; styled feedback, production read checks and OTP-only production login were checked. Existing Khandoli data remains unchanged pending separate correction approval. Spelling assistance remains planned. See BUG-050 for release evidence and remaining work.**
 Order: homepage Browse improvement → BUG-050 restaurant city → FEATURE-028 spelling assistance → Stage 16. Test each change as it ships; broad regression coverage protects the later shared-code work.
 
 #### 1. Homepage Browse improvement

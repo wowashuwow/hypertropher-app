@@ -18,7 +18,7 @@ This accompanies the focused homepage improvement documented in `Docs/landing-pa
 ### [BUG-050] - Restaurant Assigned to Contributor's Browse City
 **Date:** 2026-10-22
 **Severity:** High — location/data correctness
-**Status:** City flow user-verified locally; approved for branch push; production rollout and old-record repair pending
+**Status:** Code and write-policy migration deployed to production; old Khandoli record repair awaits approval
 
 **User report and observed data:** A contributor browsing Pune added a Satara
 dish. Read-only live SQL confirmed `Double Chicken Omlett` at `KHANDOLI SATARA`
@@ -431,9 +431,40 @@ pending a broader review of affected flows, bug history and decision rationale.
 The measured latency diagnosis stands; no performance architecture change is
 approved or implemented.
 
-**Remaining:** Coordinated production code/policy release and a separately
-authorized repair of the existing KHANDOLI SATARA record remain future work. Production data is unchanged.
-Spelling assistance remains FEATURE-028.
+**Production release (2026-12-28):** User authorized the production deployment.
+[PR #1](https://github.com/wowashuwow/hypertropher-app/pull/1) merged the reviewed
+branch into `main` as `46a13be8d8f0abc9ead39e7c6c4284eb965810b6`. Vercel production
+deployment `dpl_37tHmHjGCF4jK4N68nHuUHq454Xp` reached READY and owns
+`hypertropher.com`. Production metadata confirmed the private Places and Supabase
+server keys are configured; secrets were not decrypted or printed.
+
+After the new server write path was live, applied the already-tested
+`restrict_restaurant_writes_to_verified_server` migration
+(`20261228154939`) to production `mdrrnfajlnyyecqftchi`. Public reads remain
+available; anon/authenticated restaurant INSERT/UPDATE/DELETE are revoked and the
+two old write policies removed. The service role retains writes. The existing
+production MCP remains read-only; the precise approved release migration used
+the scoped Management API, with a private pre-release snapshot and rollback.
+No application rows were updated: counts remain 30 restaurants and 12 dishes.
+
+Live `/`, `/app`, `/signup` and public Pune/Satara feeds returned HTTP 200;
+anonymous restaurant POST returned 401 without creating data. Desktop/mobile
+browser smoke checks found no page exceptions, and deployed login excludes the
+local password form. No error/fatal runtime logs were returned for the new
+deployment during the release checks. Authenticated production writes were not
+tested; those flows were verified against the isolated project.
+
+The original Khandoli restaurant still says Pune and has exactly one linked dish,
+`Double Chicken Omlett`. Its exact Google place ID was re-verified as Satara.
+A guarded one-record correction and rollback are prepared privately but **not
+executed** because the user's earlier production-data restriction still applies.
+Deploying code alone does not repair existing saved city values. Until corrected,
+this record remains in Pune and the verified save API rejects its conflicting
+saved city instead of silently changing a shared restaurant.
+
+**Remaining:** Approve and verify the one-record Khandoli data correction.
+Spelling assistance remains FEATURE-028; save-performance redesign remains
+unapproved pending broader context review.
 
 ---
 
