@@ -74,6 +74,69 @@ The database schema has been redesigned to use a restaurant-centric approach tha
 
 ---
 
+### Isolated test project (2026-11-13)
+
+`hypertropher-test` (`hfrurtkbzzbphqwxeblh`) is separate from production
+(`mdrrnfajlnyyecqftchi`). `supabase/test-bootstrap.sql` recreates the inspected
+application schema, constraints, indexes, policies and profile RPC without copying
+production rows. All nine tables have RLS; future tables require explicit grants.
+The bootstrap retains existing policies for baseline parity. The separate
+`supabase/restaurant-write-access.sql` migration is applied **only to test**:
+restaurant INSERT/UPDATE/DELETE are denied to browser roles; authenticated API
+requests verify Google location once on submission (no selection-time preview)
+or explicit manual city before a server-only
+service-role insert. Restaurant SELECT stays public. Other existing broad policies
+are unchanged; this does not claim general policy hardening. A production release
+needs this migration coordinated with the new API; rollback instructions are in
+the same file. No production migration or existing-record correction was applied. The profile RPC has an
+explicit search path and exposes only the existing name/photo fields.
+
+`node supabase/seed-test.mjs` seeds two synthetic users/restaurants/dishes and
+checks Auth, public browsing, guest write denial and owner isolation through the
+real test Data API. Credentials live only in ignored local files. Development uses
+`.env.development.local`; production builds and Vercel configuration are untouched.
+Server location verification requires `GOOGLE_PLACES_API_KEY` (Places API New),
+separate from the public browser Maps key. The server key is present locally and
+saved as a Vercel Secret; saving it does not deploy this feature. Vercel runtime
+and a preview database target still require verification before a deployed test.
+
+A separate manual-review account was added to test Auth and `public.users` on
+2026-11-13, with Pune as its initial city and no password. It is independent of the
+two automated fixture accounts; no production user record was copied. Test OTP
+length is six digits to match the existing UI. On explicit user authorization,
+the existing Resend host, port, username and sender settings were copied into
+the test project's Auth configuration, with a TEST-labelled six-digit login-code
+email template. The SMTP value exposed by the production configuration API was
+not a usable Resend credential: the test login request failed with SMTP 535
+("Authentication credentials invalid"). A usable original Resend API key must be
+entered into the test SMTP password field before manual email login is ready.
+No successful OTP delivery is claimed. The user opted for password-based manual
+review instead: an actual password is set on the existing manual test Auth account,
+with credentials saved only in ignored `.private/manual-test-login.txt` (mode 0600).
+`supabase/test-login.cjs` verifies wrong-password rejection, real login/profile
+access without OTP, and production-mode exclusion of the test form. Test passwords
+are absent from browser bundles. The existing login form shows a password field
+only when `NODE_ENV=development`
+AND the public Supabase URL exactly matches `hfrurtkbzzbphqwxeblh`. It uses normal
+Supabase password authentication and session cookies; protected routes and RLS
+still apply. Production builds retain the existing OTP login. SMTP is no longer
+a prerequisite for manual city-fix review; OTP signup/email delivery remain a
+separate unresolved setup item. Production Auth settings were read and compared
+before/after the prior email attempt; no production settings or data were changed. Credential
+values are not stored in the repository. The pre-change test Auth configuration
+is backed up only in ignored `.private/`.
+
+Storage uploads and email OTP are not covered by these tests. City-fix tests use
+real test Auth/Data API and server Google Places lookup; browser autocomplete is
+stubbed in the repeatable UI check. Run `node supabase/test-city-unit.cjs` without
+credentials, and `node supabase/test-city-api.mjs` with the test dev server on
+port 3102. Browser checks use `TEST_PLAYWRIGHT_PATH` pointing to an existing
+Playwright installation, then `node supabase/test-city-ui.cjs`. No app dependencies
+were added. Initial database advisories still flag the baseline updated-at search
+path, callable definer functions (including the intentional public profile RPC
+and Supabase-created RLS trigger), and disabled leaked-password protection; these
+are not evidence of production changes or a clean security audit.
+
 ### 1. `users` table
 Stores user profile information. Linked to Supabase Auth via the `id` field.
 

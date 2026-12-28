@@ -960,7 +960,7 @@ Add a fourth solution column as the direct counterpart to "Leaving gains on the 
 
 ### Agreed work before Stage 16 (2026-10-22)
 
-**Status: Homepage hero improvement implemented, pending user verification. City and spelling items remain plans; no database changes executed.**
+**Status (2026-11-15): Homepage changes pushed. Restaurant-city implementation and tests exist on `codex/restaurant-city-fix`, with schema/policy changes confined to the isolated test project; the single-lookup city flow is user-verified locally, with styled toast feedback and the revised copy checked; branch push is approved. Production data is unchanged. Spelling assistance remains planned. See BUG-050 for executed checks and current handoff state.**
 Order: homepage Browse improvement → BUG-050 restaurant city → FEATURE-028 spelling assistance → Stage 16. Test each change as it ships; broad regression coverage protects the later shared-code work.
 
 #### 1. Homepage Browse improvement
@@ -986,11 +986,11 @@ Order: homepage Browse improvement → BUG-050 restaurant city → FEATURE-028 s
 **Existing rationale and cause:** Stage 9 centralizes location in restaurants, with dishes referencing `restaurant_id`; live constraints confirm that FK and unique restaurant `place_id`. Keep this architecture. Global profile city intentionally controls browsing (BUG-001). Add Dish incorrectly also passes profile city to `/api/restaurants`; the API writes that city without resolving location. Edit passes the previous dish city, so changing restaurants can repeat the error. Existing-place reuse returns the saved city unchanged. The search selection handler re-searches by name and can select a different result or manufacture zero coordinates. Previous restaurant editing bugs require preserving typing, clearing stale selections, and fixing both forms together.
 
 Implementation steps:
-1. [ ] Verify Google Cloud API availability, billing, field costs, and server credential restrictions before implementation. Existing Maps JavaScript Places usage is legacy; do not turn this bug fix into a broad API migration. A browser-restricted key must not simply be reused for server requests. Server access is an implementation prerequisite, not currently verified.
+1. [ ] Verify Google Cloud API availability, billing, field costs, and server credential restrictions before implementation. Existing Maps JavaScript Places usage is legacy; do not turn this bug fix into a broad API migration. A browser-restricted key must not simply be reused for server requests. Real browser autocomplete and server place resolution were verified on both approved local origins on 2026-11-15; see BUG-050 for evidence and remaining release checks.
 2. [ ] Resolve the exact selected prediction `place_id`, not a new name search. Request only needed identity/address/location fields. Remove first-result and dummy-coordinate success fallbacks; retain typed input and allow retry on failure. Handle stale asynchronous responses when users change selections.
 3. [ ] Derive restaurant city from structured address components, using a shared normalization rule compatible with the existing `City, Country` selector and delivery-country aliases (BUG-020/021). Prefer locality; explicitly handle supported country variations such as postal town. Do not treat district/state or comma position as a universal city rule. For missing/ambiguous city data, require explicit restaurant-city selection and confirmation; never silently use profile city. Verify Pune, Satara, UAE and Saudi examples. Avoid changing existing profile city labels globally in this fix.
 4. [ ] Make `/api/restaurants` verify Google place identity/location server-side and derive stored city, ignoring profile-city input for Google restaurants. Validate request shape and preserve authentication/RLS. Reuse the unique place ID safely under concurrent requests. Do not let a caller silently overwrite shared restaurant location; confirmed old errors go through the reviewed repair below. Reject/retry unresolved Google details instead of falling back to profile city. Manual/cloud-kitchen entries need an explicit restaurant city and confirmation; their location cannot be automatically inferred from a name alone. Replace substring-first manual reuse with exact normalized name + city matching, offering an explicit choice when ambiguous.
-5. [ ] Carry resolved restaurant city through `RestaurantInput`, Add and Edit. Show “Restaurant: Satara, India; browsing: Pune, India” when different. Derive regional delivery-app options from restaurant city, including when editing across countries, and await resolution before submitting. Keep the user's browse preference unchanged; explain that the new dish is viewable in Satara and offer a link/action to view it there.
+5. [ ] Capture only the exact autocomplete place ID/display text at selection; verify the city once in the existing restaurant save endpoint on submission. Derive Add/Edit delivery apps and success feedback from the saved server response. Use the existing styled in-app toast after a successful cross-city submission to explain that My Dishes uses the browsing city and point to the existing Settings action. Keep browsing city and My Dishes filtering unchanged. Remove the obsolete preview endpoint and selection-time pop-up; this supersedes the earlier choice/notice/browser-preview plans. Manual entries retain an explicit selected city. See BUG-050 for the incremental implementation and executed checks.
 6. [ ] Prepare a separate reviewed data correction for KHANDOLI SATARA after verifying its exact Google place. Snapshot old values, count all linked dishes, and guard the update by restaurant ID, expected place ID and old city; provide rollback. Audit other candidates without guessing cities from free-text addresses or mass-updating them. Existing read-only MCP cannot perform this repair. Use local/staging first and a controlled authorized production write path later.
 7. [ ] Verify cache invalidation and city filtering across public feed, signed-in feed, My Dishes and Wishlist. Test Pune profile + Satara restaurant, same-city entry, Edit to another city, reused restaurants, manual entries, lookup failure, duplicate restaurant names, stale requests, and tampered city input. Assert the dish appears in Satara and is absent in Pune, with profile city unchanged. Run lint, TypeScript and build.
 
@@ -1424,6 +1424,14 @@ The core app is working in production: restaurant-centric schema, email OTP + in
 - [ ] Server-side performance items — deferred
 
 ## Future Feature Enhancements
+
+### My Dishes across cities — to be evaluated
+**Status:** To be evaluated; not approved or scheduled for implementation.
+
+Evaluate showing all of a user's contributions in My Dishes, with city labels and
+optional city filtering, independently of the global browsing city. Consider
+whether this makes past contributions easier to find, and its fit with the
+existing global-city behaviour and potential future paid city-access limits.
 
 ### FEATURE-028: Dish Name Quality Enforcement (Medium Priority)
 **Status:** Title casing implemented in Stage 17. Spelling assistance planned before Stage 16; database autocomplete remains deferred. Updated after code and live-data review, 2026-10-22.

@@ -19,6 +19,7 @@ You are a development agent implementing a project. Follow established documenta
 - For agent setup, inspect this agent's actual configuration and verify the relevant capability with a minimal call. Report configuration, working access, target project, and permissions separately. Another agent's setup or an app document is not proof.
 - Match changes to the authorized scope. A request to investigate is not blanket permission to alter persistent settings; isolate demonstrated conflicts individually. Check the impact on other projects before changing global configuration, and preserve useful imported capabilities.
 - Keep investigation proportionate: gather the relevant context once, follow dependencies where necessary, and reuse verified findings. Do not compensate for skipped checks by automatically escalating models, adding tools, or repeatedly running unrelated checks.
+- Run the local test app on port **3102** (`npm run dev -- --hostname 127.0.0.1`). Google Maps browser-key website restrictions must allow `http://127.0.0.1:3102/*` and `http://localhost:3102/*`; do not silently move to another port if it is occupied. Verify `.env.development.local` targets the isolated test project before testing writes. Keep production-connected local copies separate. For Maps-dependent checks, verify real autocomplete as well as server place resolution; mocked autocomplete does not verify Google key restrictions. See `Docs/project_structure.md` → “Isolated database testing”.
 
 ### Task Execution Protocol
 
@@ -28,6 +29,11 @@ You are a development agent implementing a project. Follow established documenta
   - **Simple subtask:** Implement directly
   - **Complex subtask:** Create a todo list
 
+#### 2. Approval for Material Design Changes
+
+- Before implementing a material architecture or request-flow change, present the concrete approach and obtain explicit user approval unless that exact approach is already approved. This includes adding/removing backend endpoints, moving work between browser and server, introducing external calls/services/dependencies, or changing database structure, authentication or permissions. General authorization to implement a feature does not approve undisclosed changes of this kind.
+- Explain the current and proposed flow, exactly what changes or is removed, alternatives using existing capabilities, and the effects on request counts, latency/cost, security and user experience. Identify affected files/services and the verification plan; distinguish measured evidence from expected improvements.
+- If implementation reveals that the approved approach needs a material change, stop the affected implementation and seek approval for the revised plan. Continue useful read-only investigation and unaffected authorized work. Routine implementation details within the approved approach do not need repeated approval. Commit/push/deployment approvals remain separate.
 
 #### 3. Documentation Research
 - Check `/Docs/Implementation.md` for relevant documentation links in the subtask

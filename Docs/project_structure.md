@@ -140,6 +140,18 @@ hypertropher-app/
 
 ## Detailed Structure
 
+### Isolated database testing
+- Fixed local test port: **3102**. Start with `npm run dev -- --hostname 127.0.0.1`, then open `http://127.0.0.1:3102`. The browser Google Maps key must allow `http://127.0.0.1:3102/*` and `http://localhost:3102/*`; preserve production website/API restrictions. Do not change ports to work around an occupied port. `.env.development.local` must target `hfrurtkbzzbphqwxeblh`; local production-connected copies use a separate directory and port.
+- Key roles: `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is the original browser key used for autocomplete; local website entries belong there. `GOOGLE_PLACES_API_KEY` is private and used by server place resolution through Places API (New); website restrictions are incompatible with that server call. The current shared local/Vercel key uses no application restriction because outbound IPs are dynamic, with an API restriction to Places API (New). This relies on keeping it secret and does not protect quota if the key leaks. Never copy it into a `NEXT_PUBLIC_` variable, logs or tracked files. See BUG-050 for the latest actual configuration checks.
+- `supabase/test-bootstrap.sql`: schema-only bootstrap for an empty test project; refuses existing application tables. Not a production migration.
+- `supabase/restaurant-write-access.sql`: restaurant write grants/policies migration, applied only to test; includes rollback instructions for a coordinated release.
+- `supabase/test-city-unit.cjs`, `supabase/test-city-api.mjs`, `supabase/test-city-ui.cjs`: location parsing, real local API and browser regression checks. API/browser checks require the test project and localhost port 3102; browser checks reuse an existing Playwright installation.
+- `lib/services/restaurant-location.ts`: exact Google place verification on submission and explicit manual restaurant-city validation. The obsolete selection-time resolve endpoint and notice component have been removed.
+- `supabase/seed-test.mjs`: repeatable synthetic fixtures and API/Auth isolation checks, hard-locked to `hfrurtkbzzbphqwxeblh`.
+- `supabase/test-login.cjs`: real password-login checks in development and negative checks confirming production remains OTP-only.
+- `supabase/test-city-search.cjs`: real Google autocomplete on both approved local origins, with no selection-time location request or pop-up; verifies selection invalidation, draft preservation and unchanged browsing city. Uses a synthetic test account and submits no dishes. Reuses Playwright via `TEST_PLAYWRIGHT_PATH`.
+- `.env.development.local`, `.private/test-accounts.json`, and `.private/manual-test-login.txt`: ignored local test configuration/credentials; never commit.
+
 ### `/app` - Next.js App Router
 The main application directory using Next.js 14 App Router conventions:
 
@@ -165,7 +177,7 @@ The main application directory using Next.js 14 App Router conventions:
 - **`/dishes/availability-channels`**: Dish availability channel management (GET, POST, DELETE)
 - **`/dishes/delivery-apps`**: Dish delivery app associations (POST, DELETE)
 - **`/dishes/report`**: Delivery app reporting endpoint (POST)
-- **`/restaurants`**: Restaurant management (POST for creation/retrieval)
+- **`/restaurants`**: Authenticated server-verified restaurant creation/retrieval (POST); public listing (GET)
 - **`/invite-codes`**: Invite code management and retrieval
 - **`/users`**: User profile management (GET, POST, PUT)
 - **`/wishlist`**: Wishlist management (GET, POST, DELETE)

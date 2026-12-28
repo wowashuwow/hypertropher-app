@@ -18,7 +18,7 @@ This accompanies the focused homepage improvement documented in `Docs/landing-pa
 ### [BUG-050] - Restaurant Assigned to Contributor's Browse City
 **Date:** 2026-10-22
 **Severity:** High — location/data correctness
-**Status:** Investigated; implementation planned, not fixed
+**Status:** City flow user-verified locally; approved for branch push; production rollout and old-record repair pending
 
 **User report and observed data:** A contributor browsing Pune added a Satara
 dish. Read-only live SQL confirmed `Double Chicken Omlett` at `KHANDOLI SATARA`
@@ -41,12 +41,399 @@ reviewed repair of the existing record, and city/cache regression checks.
 Preserve BUG-001 global browsing behavior and BUG-020/021 country-format fixes.
 The accompanying spelling issue is tracked under FEATURE-028.
 
-**Checks performed:** Read affected Add/Edit, restaurant selection/API, city
-selection, feed/wishlist city filtering, relevant history, and live restaurant/
-dish metadata and targeted records. No write, reproduction by submitting a dish,
-Google place verification request, automated regression test, or fix was executed.
-The live record remains unchanged; local/staging and server Google credentials
-still need verification before implementation.
+**Historical implementation (2026-11-13, `codex/restaurant-city-fix`):** Selection-time notices/lookups below are superseded by the current single-lookup revision near the end of this entry.
+- Resolve the selected Google place ID on the server, deriving `City, Country`
+  from locality/postal town and country. Save verifies it again; client-supplied
+  city/name/address/coordinates cannot override Google. Failed/incomplete lookups
+  require retry or explicit manual entry; late responses cannot restore selections.
+- Manual entries require a visibly selected restaurant city, independently of
+  browsing city. Editing that text invalidates the previous selection. Reuse is
+  exact case-insensitive name + city; ambiguous or conflicting saved locations
+  fail visibly instead of silently updating a shared restaurant.
+- Add/Edit carry restaurant city and use its regional delivery apps. Same-region
+  edits preserve removed apps; country changes use the destination region. Browse
+  preference stays unchanged unless the user explicitly selects the new switch
+  option below. Existing visual direction and form patterns remain.
+- City-filtered dish queries use an inner restaurant join, excluding other cities
+  rather than returning null/unknown restaurant details. Edit fetches one owned
+  dish independently of browse city. Stable user-ID dependencies prevent auth
+  refreshes from resetting a city edit during saving.
+- `supabase/restaurant-write-access.sql` denies direct browser-role restaurant
+  writes; authenticated server endpoints perform validated inserts. Applied only
+  to the isolated test project, with rollback instructions and coordinated release
+  still required for production. No dish-city column or new city table.
+
+**Agent-executed verification (not user acceptance):**
+- Real server Google lookup for the exact KHANDOLI SATARA place returned Satara.
+- Six location unit tests passed, including missing location, failed lookup,
+  postal-town fallback and USA/UK/UAE/Saudi country handling.
+- Local API regression passed: authentication/direct-write denial, tampered
+  Google payload, concurrent unique-place reuse, exact manual reuse, duplicate
+  names across cities, Add/Edit, public/signed-in feed and wishlist city filtering,
+  owner-only Edit lookup, unchanged profile and legacy-city conflict rejection.
+- Browser regression passed on mobile/desktop: exact-place resolution, cross-city
+  display, failed/stale responses, explicit manual city, Add Satara then reopen
+  Edit while browsing Pune, change to Pune, preserve a removed delivery app, and
+  move to UAE/Saudi regional apps. Browser autocomplete is stubbed; server Google
+  resolution, Auth, API and database requests are real against the test project.
+- Lint and TypeScript passed; production build with test configuration passed.
+  The existing 11 lint warnings and known Rethink Sans font-metrics diagnostic
+  (BUG-011) remain. The first restricted-network build could not download the
+  existing font; the network-enabled rerun succeeded without code changes.
+- Synthetic test writes were cleaned up; only the two seeded users, restaurants
+  and dishes remain. No storage upload, email OTP or Vercel runtime test is claimed.
+
+**Cross-city choice follow-up (2026-11-13, pending user verification):**
+Historical implementation; superseded by the implemented notice-only revision
+below. These controls are no longer in the working code.
+
+Add and Edit now require an explicit inline choice when restaurant and browsing
+cities differ: keep browsing the current city, or switch to the restaurant city
+and continue. Choosing does not submit the dish. Same-city entries proceed
+without a choice. The existing profile PUT endpoint persists an explicit switch;
+the session and feed cache update without navigation or form remounting. Failure
+keeps the draft and offers retry or the keep-city option. Save and restaurant
+changes are blocked while a switch is pending. Changing the selected city pair
+requires a matching choice before saving. My Dishes filtering is unchanged;
+cross-city My Dishes remains an unapproved future evaluation item.
+
+Agent browser checks passed for both choices on Add and Edit, profile persistence
+only on explicit switch, same-city bypass, approval invalidation after changing
+cities, failed-switch retry, pending-request save/restaurant blocking, keyboard
+focus, draft fields and selected-photo preservation, and feed-cache refresh after
+switching. The unchanged My Dishes filter was verified with a Satara contribution
+while browsing Pune. The selected-photo check did not submit or upload the photo.
+The test profile is restored to Pune and generated records are removed after each
+run. Final location unit/API regression, TypeScript, lint and production build
+with test configuration passed; the same 11 existing lint warnings remain.
+Browser bundles contain neither server secret nor the production database URL.
+These are agent checks; user acceptance remains pending.
+
+**Manual review setup (2026-11-13):** The automated account has no inbox and
+cannot be used for manual email-code login. A separate real-email test account
+and Pune profile are now created, as explicitly requested; production is unchanged.
+The test project's default Auth configuration used eight-digit codes and a magic
+link template, while the app expects six-digit codes. Code length is aligned, but
+the free/default email provider rejected template changes (`entitlement_required`).
+Read-only inspection confirmed production uses Resend SMTP and six-digit codes.
+Automatic approval review initially rejected exporting the production SMTP
+credential to test without explicit authorization. The user subsequently
+explicitly authorized reuse. Resend host/port/username/sender settings and a
+TEST-labelled six-digit code template are configured in test. A real local login
+request returned HTTP 500; test Auth logs identify SMTP 535 "Authentication
+credentials invalid". The value exposed by the production configuration API was
+not a usable Resend API key; no original credential was found in the app's local
+environment files. A usable original key must be entered into the test SMTP
+password field to finish. Manual email login remains blocked; no delivery or
+successful user login is claimed. Production SMTP and login settings were
+compared before/after and remain unchanged. Credential values are not stored in
+the repository. Account/profile and non-secret configuration checks passed.
+
+**Password-login follow-up (2026-11-13):** The user opted for password-based local
+testing. A password is set only on the existing manual test Auth account and kept
+in ignored `.private/manual-test-login.txt`, with owner-only file permissions.
+The existing login form enables password login only in development against the
+exact test-project URL. It authenticates through Supabase normally, with no
+session or RLS bypass, and reloads after success to clear any previous account's
+cached profile. Production OTP endpoint/flow is unchanged. SMTP delivery remains
+unresolved but no longer blocks manual city-fix review.
+
+Agent verification passed: real password sign-in and owner-profile access;
+browser rejection of an incorrect password; correct login, session cookies and
+protected Add Dish access with no OTP requests. A local production-mode build
+against test retained OTP-only UI, including with a test-password query parameter.
+Its 43 browser bundles contain no local password form, test password, server
+secrets or production database URL. TypeScript, lint and build passed with the
+same 11 existing lint warnings. The production login API and dependencies are
+unchanged. User verification is still pending.
+
+**Real restaurant-search follow-up (2026-11-15):** Manual autocomplete was
+blocked by `RefererNotAllowedMapError`; earlier stubbed UI tests did not validate
+the browser key's website restrictions. The user clarified that the approved
+local port is **3102**, not 3012. The temporary 3012 server is stopped;
+`npm run dev` now defaults to 3102, the existing shared workflow records that
+requirement, and ignored local site/login URLs are aligned to it. The isolated
+test database target was verified before testing; credentials were not changed.
+
+Real Google checks on both `http://127.0.0.1:3102` and `http://localhost:3102`
+still returned `RefererNotAllowedMapError`. The rendered browser key matches
+the original `.env.local` browser key; the test environment does not override
+it. The user confirmed adding website entries to the newer **server** Places
+key instead. A separate authenticated, read-only test-server place resolution
+now returns HTTP 503. The browser key needs the two local website entries;
+the server key must use restrictions compatible with server REST calls.
+See “Isolated database testing” in `Docs/project_structure.md` for key roles
+and the explicit security tradeoff of the current dynamic-IP setup.
+
+`supabase/test-city-search.cjs` exercises real autocomplete and server resolution
+on both origins, then both city choices without submitting dishes. It is locked
+to the synthetic owner in the test project and restores its original city even
+on failure. This run failed at real autocomplete, so the choice assertions did
+not execute; no end-to-end success is claimed. Six location unit tests passed.
+Production data and configuration were not changed. Google Cloud restriction
+correction and a successful real-search rerun remain prerequisites for manual
+city-choice acceptance. User verification remains pending.
+
+**Restriction correction verified (2026-11-15):** The user added the two local
+website entries to the original browser key and restored the private server key
+to no application restriction, limited to Places API (New). Initial fresh runs
+had mixed permission failures: each origin passed separately, but other requests
+still returned `RefererNotAllowedMapError` or server HTTP 503. Direct provider
+checks also changed from permission denial to HTTP 200. Propagation of the key
+changes is a possible explanation, not a confirmed root cause of every failure.
+
+The final complete `supabase/test-city-search.cjs` run exited 0 on **both**
+`http://127.0.0.1:3102` and `http://localhost:3102`, using real Google requests
+without autocomplete stubs. Selecting KHANDOLI SATARA resolved to `Satara, India`
+through the authenticated server endpoint. “Add in Satara, keep browsing Pune”
+preserved the Pune profile; “Switch to Satara and continue” persisted Satara.
+Both preserved the dish-name draft, and choosing did not submit a dish. The
+synthetic owner's original city was restored after the checks. No production
+data/configuration or manual-review account was changed. Syntax and whitespace
+checks passed. This verifies search and choice behavior, not dish submission,
+photo uploads or email delivery. Manual user acceptance remains pending.
+
+**Latest UX direction (2026-11-15, implemented follow-up below):** The user rejected
+the expanded inline controls and persistent “Choice saved” message. The subsequent
+two-choice modal proposal is also superseded: provide an informational pop-up
+when a restaurant is in another city, explaining that the dish belongs there and
+the global browsing city stays unchanged. Remove city switching from Add/Edit;
+users change the browsing city through existing global settings. The proposed
+notice has one “Continue adding” action (equivalent wording for Edit); dismissal
+preserves the restaurant and draft and does not change the profile or submit.
+No persistent choice block or acknowledgement message remains in the form.
+Same-city selections need no notice; do not repeatedly interrupt an unchanged
+selection. My Dishes stays city-filtered, so submission feedback should explain
+where the contribution was added and how to find it. The server-verified
+restaurant-city fix and production-data safeguards remain unchanged. At this
+decision point, tests covered the old two-choice implementation. The revised
+tests and their results are recorded in the notice-only revision below;
+manual user acceptance is still pending.
+
+**Handoff state (2026-11-15):** Work remains uncommitted on
+`codex/restaurant-city-fix`; no commit, merge, push or production data correction
+has been authorized for this work. Real search was verified on test port 3102.
+For another feature, use this state explicitly in the new chat: a worktree based
+on main does not automatically include these uncommitted changes or notes.
+Worktrees isolate code, not the shared hosted test database. Coordinate database
+changes and run only one local test app on the approved port 3102 at a time.
+
+**Notice-only revision (2026-11-15, pending user verification):** Replaced the
+superseded choice component with `components/ui/restaurant-city-notice.tsx`,
+using the existing Dialog primitives and approved visual style. Add/Edit show
+one informational pop-up for a restaurant outside the browsing city, with
+“Continue adding” / “Continue editing” and the standard close affordance.
+Continue, X, Escape and a backdrop click all preserve the selected restaurant,
+other fields and photo, and return focus to the dish-name field. The dialog traps
+keyboard focus, fits mobile/desktop viewports, and has a 44px close target.
+There are no profile writes, switch controls, persistent choice block or
+acknowledgement-based save gate. Resolved restaurant city is still required.
+Ordinary form changes do not reopen a dismissed notice for the same city pair.
+Cross-city success feedback identifies the saved city, says the browsing city is
+unchanged and explains finding the dish through Settings. My Dishes is unchanged.
+
+Agent-executed checks: real browser Google autocomplete and authenticated server
+Satara resolution passed on both approved local origins. Revised browser
+regression passed Continue/Escape/X/backdrop dismissal, focus containment/return,
+mobile/desktop fit, same-city bypass, changed-city notice, draft/photo retention,
+failed-save retention, and zero app profile PUT requests. Real synthetic Add/Edit
+writes verified Satara/Pune public feeds, the signed-in Pune feed and unchanged
+My Dishes scope. Lookup failures/stale responses, unresolved manual city, removed
+delivery apps and UAE/Saudi regional apps also passed. Autocomplete is stubbed in
+that broader suite; its Auth, server lookup, API and DB are real against test.
+Generated dishes/restaurants were deleted and the synthetic owner remained Pune;
+the manual-review account and production data/configuration were untouched.
+Six location unit tests, TypeScript and lint passed; the same 11 existing lint
+warnings remain. The optimized production build also passed using explicit test
+environment overrides, without deploying. Its 43 browser bundles contain no
+server keys, test password or production database reference. The build reported
+the existing/outdated Browserslist data notice; no dependencies were changed.
+The test dev server is restored on port 3102 for manual review. These checks are
+not manual acceptance or photo-upload/email verification. Work is uncommitted.
+
+**Resumption check (2026-11-15):** The usage interruption occurred after the
+implementation, regression tests and build passed, during the final restarted-app
+check. On resumption the branch/HEAD and saved changes were reviewed; the test
+server was no longer running. The isolated database target and port configuration
+were verified, the server was restarted on 3102, and a fresh browser confirmed
+the test-only password login renders. This resumption did not sign in, write
+application data, rerun completed write suites or change dependencies. Production
+was untouched; the next step remains manual user review before committing.
+
+**User review finding (2026-11-15, reproduced; fix pending):** While browsing
+Pune, the user selected KHANDOLI SATARA and dismissed the notice, then selected
+Veg Capital (also Satara) and saw no notice. The current notice stores only the
+last dismissed browsing/restaurant city pair; it receives no restaurant identity.
+Both selections therefore share the same `Pune, India` / `Satara, India` key.
+This suppresses a genuinely new restaurant selection, beyond the intended
+suppression of repeats during ordinary edits to an unchanged selection. Existing
+tests covered changed destination cities but missed two different Google places
+within the same destination city.
+
+A read-only real-Google browser reproduction confirmed different place IDs and
+server-resolved `Satara, India` for both: KHANDOLI showed the notice; Veg Capital
+did not. Selection-to-response timing was about 494ms / 395ms, with UI checks at
+573ms / 428ms respectively, in this warm local run. The notice waits for the
+authenticated server place lookup; it must not infer canonical city from the
+autocomplete description. Cold local compilation/network latency can add time;
+no timing guarantee is claimed. All application writes were blocked in this
+audit. No dish was submitted, profile changed, or production data accessed.
+Neither restaurant had a matching saved row in the test database at audit time,
+so this run does not claim to verify a completed Veg Capital submission.
+
+Required follow-up: scope notice dismissal to the selected restaurant as well
+as the two cities (Google place ID for Google selections), while avoiding repeated
+interruptions from manual-name typing. Show explicit location-verification
+progress immediately after selection. Keep server re-verification on restaurant
+save, draft preservation, no city switching and same-city bypass. Add a regression
+for two different Satara restaurants in the same form; do not mark this accepted.
+No application code was changed during this investigation.
+
+**Backend simplification investigation (2026-11-15; proposals, not implemented):**
+The user clarified that simplifying logic means reducing backend latency and
+requests, not merely changing notice state. Traced SessionProvider, selection,
+resolve/save, dish, availability/delivery writes and the installed SDK. The form
+already gets browsing city from its existing profile context; resolve performs
+an Auth `getUser()` call but no profile-city query. Google details are fetched
+once on selection and again on restaurant save. For an India Google restaurant
+with in-store + online, Swiggy/Zomato and no photo, submission makes six serial
+backend requests (restaurant, dish, two availability channels, two delivery apps),
+each with its own remote `getUser()` authentication. The preview is a seventh
+backend request before submission. This count is code-traced, not a new write run.
+
+A read-only experiment using the existing browser Places SDK returned exact
+place IDs, structured Satara/India components and coordinates for KHANDOLI SATARA
+and Veg Capital. Browser details took 334ms / 144ms; the current authenticated
+server preview took 1445ms / 1024ms in this local sample. These are observations,
+not production latency guarantees. The existing installed Auth SDK supports
+`getClaims()`: the test ES256 token took 389ms for the first public-key fetch and
+1ms with cached keys, versus 318ms for `getUser()`. Production's public JWKS
+endpoint returned no keys, so local verification speedups must not be assumed
+there. No signing-key migration or dependency change is proposed for this bug.
+Four `/api/users` requests were also observed on initial development page load;
+that is a separate lifecycle/cache concern, not a fresh city query per selection.
+
+Smallest candidate simplification: use browser Google details for informational
+preview, compare against the already loaded browsing city, and retain canonical
+server Google validation and authentication on save. This removes the separate
+preview backend endpoint/auth round trip; it still makes two Google details calls
+per completed selection/save. Share structured-city normalization and preserve
+lookup errors, exact IDs and stale-response protection. A larger optional change
+would consolidate the six save requests behind one authenticated submission and
+atomic database write; that requires separate scope and regression planning.
+Resolving/persisting restaurants on selection could reuse the existing POST and
+avoid the second Google lookup, but adds database work before the notice and can
+create unused restaurant rows for abandoned forms. It is not an automatic choice.
+
+Sources: [Google browser Place Details](https://developers.google.com/maps/documentation/javascript/legacy/places#place_details),
+[Supabase verified claims](https://supabase.com/docs/reference/javascript/auth-getclaims),
+[Supabase server authentication guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?queryGroups=framework&framework=nextjs).
+The browser session is suitable for display context, not a substitute for server
+identity verification. Google's caching restrictions also rule out assuming an
+unrestricted permanent details cache. Only public production signing-key metadata
+was read; all authenticated experiments used the synthetic test account. No
+application data or production configuration was changed. No proposal is approved
+or implemented by this investigation.
+
+**Current approved implementation plan — single lookup on submission:** The user
+now wants notification only after a dish is successfully added in another city,
+and explicitly authorized incremental implementation using Addy Osmani's relevant
+skills. This supersedes both selection-time notice variants and the proposed
+browser-details preview. Apply `planning-and-task-breakdown`,
+`incremental-implementation` and focused test-first verification from the author's
+official `addyosmani/agent-skills` repository (reviewed revision `702dac3`). Reuse
+this existing tracker/chat instead of adding task/spec files. The user's review
+and no-commit requirements override automatic commit steps in external skills.
+
+- [x] Increment 1: Add/Edit use the full verified restaurant returned on save,
+  including city, to calculate regional delivery apps and success feedback.
+  Preserve removed delivery apps for same-country edits; verify the server-response
+  contract and types, with the final build after removal of obsolete code.
+- [x] Increment 2: Capture autocomplete's exact place ID/name/display address
+  without fetching details or inventing coordinates/city. Allow Google selections
+  to submit by place ID, resolve location once in the existing authenticated save
+  endpoint, and show cross-city feedback only after successful submission.
+  Preserve explicit manual city selection, draft/error handling and Edit prefill.
+- [x] Increment 3: Remove the obsolete resolve endpoint, selection-time notice
+  component/wiring and now-unused selection lookup code. Update regression tests
+  and existing documentation; verify real search, one Google details request at
+  save, correct Satara/Pune feeds/My Dishes, unchanged browsing city, lint, types,
+  build and manual review setup on port 3102.
+
+No new dependencies, keys, migrations, auth redesign or save-endpoint
+consolidation. Production data and the original Khandoli record stay untouched;
+its existing wrong city still needs a separately approved correction.
+
+**Executed checks for the current revision (agent verification, not user acceptance):**
+- Resumed only the paused `hypertropher-test` project (`hfrurtkbzzbphqwxeblh`).
+  Existing test accounts/schema/data were retained; production was not contacted.
+- Seven location unit tests passed, including exactly one Place Details fetch for
+  a selected ID. The existing save endpoint still verifies authenticated identity,
+  ignores client-supplied Google city/coordinates and rejects saved-city conflicts.
+- Browser regression against real test Auth/API/Google/DB passed: selected Khandoli
+  then Veg Capital without preview calls/pop-ups; failed lookup retained the draft;
+  successful Veg Capital submission made one restaurant-save request and stored
+  Satara. Public Pune excluded it, Satara included it, and signed-in feed/My Dishes
+  and profile remained Pune. Autocomplete was mocked in this repeatable check.
+- Real Google autocomplete passed separately for both restaurants on both approved
+  origins (`127.0.0.1:3102` and `localhost:3102`), with no selection-time lookup or
+  write. Edit prefill/manual city validation, same-city feedback, removed apps and
+  UAE/Saudi delivery apps passed. A separate mocked response test verified that
+  Add/Edit use the server-returned country rather than client form metadata.
+- Real API regression passed: tampering/auth/direct-write denial, restaurant reuse,
+  manual city separation, Add/Edit, feed/wishlist filtering and legacy conflict.
+  Cleanup deletes only rows created by that run. All test submission rows were
+  removed; fixture data and the separate manual-review account were retained.
+- TypeScript and lint passed; the same 11 existing lint warnings remain. Final
+  production-mode build with the test database configuration passed. No dependency/key/schema/auth changes were introduced by this
+  revision. The obsolete resolve endpoint, notice component and unused browser
+  Text Search/hidden map have been removed. Existing docs were updated in place.
+
+**User review and notification follow-up:** The user confirmed saving a Satara
+dish while browsing Pune, receiving the destination message, then finding the
+dish after selecting Satara. City assignment/filtering is user-verified for that
+case. They requested a styled in-app notification instead of the browser alert.
+Add/Edit success feedback now reuses the existing dark, top-center Sonner toaster,
+with a separate explanatory description, dismiss button, and 10-second cross-city
+or 4-second same-city duration. No new component/dependency or OS permission.
+Agent browser checks passed for Add/Edit toasts after navigation, correct city
+copy, mobile/desktop fit, dark styling and dismissal; no success browser dialog
+was triggered. TypeScript/lint passed with the same existing warnings. The user
+then requested the exact wording “You’re currently browsing in X so
+it won’t appear in My Dishes until you change your city to Y in Settings” and
+authorized final checks/commit/push. Both Add/Edit use that copy; the browser
+regression asserts the full rendered sentence. Test cleanup preserved pre-existing
+review data.
+
+**No-photo save latency investigation:** The user's local dev-server trace records
+six serial POSTs: restaurant 2511ms, dish 884ms, in-store 1224ms, online 811ms,
+Swiggy 1526ms, Zomato 1118ms (8074ms combined). The restaurant step includes one
+Google lookup; the other five do not call Google. Each endpoint independently
+verifies authentication; availability/delivery endpoints also re-check ownership
+before their writes. No image upload ran. Cold development compilation was logged
+for several endpoints; these are local observations, not production benchmarks.
+This confirms the pre-existing multi-request save bottleneck noted above. No
+endpoint consolidation, authentication change or database migration is included
+in the notification fix; performance restructuring needs a separately reviewed
+plan under the existing workflow.
+
+**Final branch checks:** Seven location unit tests, the current real test-project
+Add/Edit/toast regression, TypeScript and lint passed (11 existing warnings).
+A child-process-only mutation replacing locality with district made the location
+regression fail as expected. The changed/new files contain no configured private
+keys or test passwords; environment and credential files remain ignored. The
+final production-mode build with isolated test configuration passed. A focused
+rendered Add/Edit check verified the exact latest toast sentence without DB
+writes. Production-mode login still excludes the test-password form.
+
+The earlier suggestion to consolidate saves was withdrawn as a recommendation
+pending a broader review of affected flows, bug history and decision rationale.
+The measured latency diagnosis stands; no performance architecture change is
+approved or implemented.
+
+**Remaining:** Coordinated production code/policy release and a separately
+authorized repair of the existing KHANDOLI SATARA record remain future work. Production data is unchanged.
+Spelling assistance remains FEATURE-028.
 
 ---
 
@@ -2622,8 +3009,13 @@ The `invite_codes` table had RLS enabled but no policies allowing authenticated 
 ## BUG-011: Rethink Sans Font Implementation Issues
 **Date:** 2024-10-01
 **Severity:** High
-**Status:** Resolved
+**Status:** Resolved for font loading; font-metrics diagnostic reobserved (2026-11-13)
 **Reporter:** User
+
+**Agent check (2026-11-13):** The city-fix development server and successful
+production build still emit `Failed to find font override values for font Rethink Sans`. The font loads and the build exits 0 with network access. The
+historical claim below that the diagnostic disappeared is not the current state.
+No font configuration or dependencies were changed in the city fix.
 
 ### Description
 Initial implementation of Rethink Sans font failed due to incorrect font file downloads and build errors. The app was not working after font implementation attempts.
