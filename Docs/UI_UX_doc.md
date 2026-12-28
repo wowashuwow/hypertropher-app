@@ -457,6 +457,34 @@ const navItems = [
 5. **Contribution**: Add new discoveries
 6. **Sharing**: Share invite codes with friends
 
+### Contributing a dish in another city
+**Current approved behavior; city flow user-verified locally:** Selecting
+an autocomplete result keeps its exact Google place ID and display text without
+fetching location details or opening a notice. On submission, the authenticated
+restaurant save endpoint verifies its city once using Google Place Details. The
+dish belongs to that restaurant's city, independently of the browsing preference.
+Manual/cloud-kitchen entries still require an explicit city selection.
+
+After the complete submission succeeds, an in-app success toast identifies
+the saved city. Reuse the existing dark Sonner toaster at the top of the screen;
+no browser alert or OS notification permission is needed. Cross-city feedback
+stays visible for 10 seconds, same-city feedback for 4 seconds, with a close
+button. Keep it visible after navigation and sized for mobile and desktop.
+For example: “Dish added to Satara, India. You’re currently browsing in Pune,
+India so it won’t appear in My Dishes until you change your city to Satara, India
+in Settings.” Edit uses the same rule. Same-city success needs no Settings
+explanation. Failed saves retain the form and show an error, without claiming
+success. Global city and My Dishes filtering stay unchanged. There is no city
+switch action or selection-time pop-up; both earlier variants are superseded.
+Cross-city My Dishes remains an idea to evaluate, not an approved change.
+
+### Local test login
+Development against the isolated test project opens the existing login form in
+password mode, marked as a local test project. This uses a standard password
+field and normal Supabase authentication. Production builds and development
+against any other project keep the existing email-code flow. Test credentials
+are stored only in ignored local files, never in UI source or committed docs.
+
 ## Performance Guidelines
 
 ### Image Optimization

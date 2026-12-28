@@ -99,6 +99,13 @@ export async function GET(request: NextRequest) {
   // NEW: Get optional city parameter for non-authenticated users
   const { searchParams } = new URL(request.url);
   const cityParam = searchParams.get('city');
+  const editDishId = searchParams.get('id');
+  if (editDishId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(editDishId)) {
+    return NextResponse.json({ error: 'Invalid dish ID.' }, { status: 400 });
+  }
+  if (editDishId && !user) {
+    return NextResponse.json({ error: 'Please sign in to edit a dish.' }, { status: 401 });
+  }
 
   try {
     // First, get the user's current city (if authenticated)
@@ -129,12 +136,15 @@ export async function GET(request: NextRequest) {
     }
     // If neither, fetch all dishes (existing behavior for non-authenticated)
 
+    // Editing an owned dish must work even when browsing another city.
+    if (editDishId) filterCity = null;
+
     // 1. Fetch dishes with restaurant data - apply city filter if we have one
     let query = supabase
       .from("dishes")
       .select(`
         *,
-        restaurants!dishes_restaurant_id_fkey (
+        restaurants!dishes_restaurant_id_fkey${filterCity ? "!inner" : ""} (
           id,
           name,
           city,
@@ -149,6 +159,8 @@ export async function GET(request: NextRequest) {
         )
       `);
     
+    if (editDishId) query = query.eq("id", editDishId).eq("user_id", user!.id);
+
     // Apply city filter if we have one
     if (filterCity) {
       query = query.eq("restaurants.city", filterCity);

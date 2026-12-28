@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
+import { checkRateLimit } from "@/lib/rate-limit"
+import { LocationError, resolveRestaurant, validateManualCity } from "@/lib/services/restaurant-location"
+import { createServiceClient } from "@/lib/supabase/service"
 import { cookies } from "next/headers"
 import { createClient } from "@/lib/supabase/server"
 
@@ -14,75 +17,61 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "You must be logged in to add restaurants." }, { status: 401 })
   }
 
+  if (!checkRateLimit(`restaurant-save:${user.id}`, 20, 60000).allowed) {
+    return NextResponse.json({ error: "Too many restaurant saves. Please wait a minute." }, { status: 429 })
+  }
   try {
     const body = await request.json()
-    console.log("🏪 Creating/finding restaurant with data:", body)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new LocationError('Invalid restaurant request.', 400)
     const { type, googleMapsData, manualData, city } = body
-
-    // Check for existing restaurant
-    let existingRestaurant = null
-    
-    if (type === 'google_maps' && googleMapsData?.place_id) {
-      const { data } = await supabase
-        .from('restaurants')
-        .select('*')
-        .eq('place_id', googleMapsData.place_id)
-        .single()
-      
-      existingRestaurant = data
+    let restaurantData
+    if (type === 'google_maps') {
+      const resolved = await resolveRestaurant(googleMapsData?.place_id)
+      restaurantData = { name: resolved.name, city: resolved.city!, source_type: type,
+        place_id: resolved.place_id, google_maps_address: resolved.formatted_address,
+        latitude: resolved.geometry.location.lat, longitude: resolved.geometry.location.lng }
     } else if (type === 'manual') {
-      // Fuzzy search for similar manual entries
-      const { data } = await supabase
-        .from('restaurants')
-        .select('*')
-        .eq('source_type', 'manual')
-        .eq('city', city)
-        .ilike('name', `%${manualData.name}%`)
-      
-      existingRestaurant = data?.[0]
+      if (typeof manualData?.name !== 'string' || !manualData.name.trim() || manualData.name.length > 200) {
+        throw new LocationError('Enter a restaurant name.', 400)
+      }
+      if (manualData.address != null && (typeof manualData.address !== 'string' || manualData.address.length > 1000)) {
+        throw new LocationError('Enter a valid restaurant address.', 400)
+      }
+      restaurantData = { name: manualData.name.trim(), city: validateManualCity(city),
+        source_type: type, is_cloud_kitchen: true, manual_address: manualData.address || null }
+    } else { throw new LocationError('Select a restaurant or manual entry.', 400) }
+
+    // Authenticate above before using the narrowly scoped privileged write path.
+    // A migration revokes direct restaurant writes; public reading stays available.
+    const writer = createServiceClient()
+    const lookup = () => {
+      const query = writer.from('restaurants').select('*')
+      return type === 'google_maps'
+        ? query.eq('place_id', restaurantData.place_id!)
+        : query.eq('source_type', 'manual').eq('city', restaurantData.city).ilike('name',
+            restaurantData.name.replace(/[\\%_]/g, '\\$&'))
     }
-
-    if (existingRestaurant) {
-      console.log("✅ Found existing restaurant:", existingRestaurant)
-      return NextResponse.json({ restaurant: existingRestaurant })
+    const { data: matches, error: lookupError } = await lookup()
+    if (lookupError) throw new Error('Restaurant lookup failed.')
+    if (matches && matches.length > 1) throw new LocationError('Multiple matching restaurants exist. Please contact support.', 409)
+    if (matches?.[0]) {
+      if (matches[0].city !== restaurantData.city) {
+        throw new LocationError('This restaurant has a conflicting saved city. Please contact support to correct its location.', 409)
+      }
+      return NextResponse.json({ restaurant: matches[0] })
     }
-
-    // Create new restaurant
-    const restaurantData = {
-      name: type === 'google_maps' ? googleMapsData.name : manualData.name,
-      city,
-      source_type: type,
-      ...(type === 'google_maps' && googleMapsData && {
-        place_id: googleMapsData.place_id,
-        google_maps_address: googleMapsData.formatted_address,
-        latitude: googleMapsData.geometry?.location?.lat,
-        longitude: googleMapsData.geometry?.location?.lng,
-      }),
-      ...(type === 'manual' && manualData && {
-        manual_address: manualData.address,
-        is_cloud_kitchen: manualData.isCloudKitchen,
-      }),
+    const { data, error } = await writer.from('restaurants').insert(restaurantData).select().single()
+    if (error?.code === '23505' && type === 'google_maps') {
+      const { data: concurrent } = await lookup()
+      if (concurrent?.length === 1 && concurrent[0].city === restaurantData.city) {
+        return NextResponse.json({ restaurant: concurrent[0] })
+      }
     }
-
-    const { data: newRestaurant, error } = await supabase
-      .from('restaurants')
-      .insert(restaurantData)
-      .select()
-      .single()
-
-    if (error) {
-      console.error('❌ Restaurant creation error:', error)
-      throw new Error(`Failed to create restaurant: ${error.message}`)
-    }
-
-    console.log("✅ Created new restaurant:", newRestaurant)
-    return NextResponse.json({ restaurant: newRestaurant })
+    if (error) throw new Error('Failed to create restaurant.')
+    return NextResponse.json({ restaurant: data })
   } catch (error) {
-    console.error('❌ Restaurant API error:', error)
-    return NextResponse.json(
-      { error: (error as Error).message },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: error instanceof LocationError ? error.message : 'Failed to save restaurant.' },
+      { status: error instanceof LocationError ? error.status : error instanceof SyntaxError ? 400 : 500 })
   }
 }
 
